@@ -139,12 +139,8 @@ async function main(): Promise<void> {
 	}
 }
 
-const isDirect =
-	typeof process.argv[1] === 'string' &&
-	(process.argv[1].endsWith('lp-history-sync-once.ts') ||
-		process.argv[1].endsWith('lp-history-sync-once.js') ||
-		process.argv[1].includes('lp-history-sync-once'))
-
-if (isDirect) {
+// vite-node sets process.argv[1] to the vite-node binary, not this file, so an argv-based
+// "is direct" guard silently skips main() in production. Only skip under vitest imports.
+if (!process.env.VITEST) {
 	void main()
 }
