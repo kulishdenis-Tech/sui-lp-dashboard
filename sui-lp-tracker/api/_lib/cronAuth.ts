@@ -1,4 +1,4 @@
-import type { VercelReq } from './vercelRequest.js'
+import type { VercelReq } from './httpRequest.js'
 
 /** Vercel Cron sends Authorization: Bearer <CRON_SECRET>. Manual runs use ?secret=. */
 export function authorizeCron(req: VercelReq): boolean {

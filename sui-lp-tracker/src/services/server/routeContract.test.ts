@@ -12,7 +12,7 @@ describe('API route contract', () => {
 		expect(new Set(paths).size).toBe(paths.length)
 	})
 
-	it('points advisor and analytics at the Vercel modules', () => {
+	it('points advisor and analytics at shared handler modules', () => {
 		expect(sharedHandlerModule('/api/advisor/state')).toBe('/api/advisor/state.ts')
 		expect(sharedHandlerModule('/api/snapshots')).toBe('/api/snapshots.ts')
 		expect(sharedHandlerModule('/api/coingecko')).toBeNull()

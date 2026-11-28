@@ -506,10 +506,23 @@ export async function getCetusClosedPositions(
 				closedValueUSD =
 					(pxA > 0 ? withdrawnA * pxA : 0) + (pxB > 0 ? withdrawnB * pxB : 0)
 				totalFeesUSD = (pxA > 0 ? feesA * pxA : 0) + (pxB > 0 ? feesB * pxB : 0)
+				const hasExitLiquidity =
+					withdrawnA > 0 ||
+					withdrawnB > 0 ||
+					events.some((e) => e.type === 'remove_liquidity')
 				if (missingDepositBasis) {
 					depositedUSD = Number.NaN
 					pnlUSD = Number.NaN
 					pnlPct = Number.NaN
+				} else if (!hasExitLiquidity) {
+					// Deposit known but no withdraw/exit value → not −100%; mark partial.
+					depositedUSD =
+						(pxA > 0 ? depositedA * pxA : 0) + (pxB > 0 ? depositedB * pxB : 0)
+					closedValueUSD = Number.NaN
+					pnlUSD = Number.NaN
+					pnlPct = Number.NaN
+					rowPartial = true
+					anyRowPartial = true
 				} else {
 					depositedUSD =
 						(pxA > 0 ? depositedA * pxA : 0) + (pxB > 0 ? depositedB * pxB : 0)

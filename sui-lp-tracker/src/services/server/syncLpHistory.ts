@@ -118,6 +118,13 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 	const fullResync = wantFullResync()
 	try {
 		clearLpWalletScanSession()
+		// Resume Cetus Sender pagination after a prior page_cap (Node disk).
+		try {
+			const { loadCetusPageCursorsFromDisk } = await import('@/services/server/cetusPageCursorDisk')
+			loadCetusPageCursorsFromDisk()
+		} catch {
+			/* browser / no disk */
+		}
 		if (fullResync) {
 			for (const protocol of ['bluefin', 'momentum', 'cetus'] as const) {
 				await deleteLpCacheEntry(wallet, protocol)
@@ -323,6 +330,13 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 				(incomplete ? ` incomplete=${discovered.reason ?? 'truncated'} knownClosed=${knownClosedCount}` : ''),
 		)
 		await upsertLpHistoryRows(rows)
+
+		try {
+			const { saveCetusPageCursorsToDisk } = await import('@/services/server/cetusPageCursorDisk')
+			saveCetusPageCursorsToDisk()
+		} catch {
+			/* */
+		}
 
 		return {
 			wallet,

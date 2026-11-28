@@ -10,7 +10,8 @@ import { useAppStore } from '@/store/appStore'
 const historyTitle =
 	'On-chain history not yet available for this metric, or still loading.'
 const TOTAL_VALUE_TOOLTIP =
-	'Total LP value in view: liquidity + unclaimed fees and rewards at spot.'
+	'CLMM positions in this tab (excl. vaults & Aftermath). Overview LP Value may be higher because it includes vaults.'
+const EXCL_VAULTS_HINT = 'excl. vaults'
 const TOTAL_UNCLAIMED_TOOLTIP =
 	'Total unclaimed fees and rewards from open positions at spot. Unknown reader results are excluded (not treated as $0).'
 const DAILY_EARNINGS_TOOLTIP =
@@ -71,7 +72,7 @@ export function LpSummaryStrip({ positions, protocolFilter }: Props) {
 	return (
 		<div className="mb-4 grid grid-cols-2 items-stretch gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-7">
 			<SummaryMetricCard
-				label="LP Value"
+				label={`LP Value (${EXCL_VAULTS_HINT})`}
 				tip={TOTAL_VALUE_TOOLTIP}
 				value={
 					<MetricValueWithPartial

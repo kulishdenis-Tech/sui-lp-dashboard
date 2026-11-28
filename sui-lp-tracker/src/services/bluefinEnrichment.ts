@@ -1283,11 +1283,29 @@ export async function enrichAllBluefinClosedPositions(
 						if (u > 0) feesUsd += u
 					}
 				}
-				const dep = Number.isFinite(merged.depositedUSD) ? merged.depositedUSD! : 0
-				const pnl = Number.isFinite(merged.pnlUSD) ? merged.pnlUSD! : 0
-				const closedVal = dep + pnl
-				const vsH = Number.isFinite(merged.vsHodlDeltaUSD) ? merged.vsHodlDeltaUSD! : 0
-				const estIl = vsH < 0 ? vsH : 0
+				// Preserve NaN from incomplete deposit/exit (never coerce to $0 / 0% / −100%).
+				const dep = Number.isFinite(merged.depositedUSD)
+					? merged.depositedUSD!
+					: Number.isFinite(cp.depositedUSD)
+						? cp.depositedUSD
+						: Number.NaN
+				const pnl = Number.isFinite(merged.pnlUSD)
+					? merged.pnlUSD!
+					: Number.isFinite(cp.pnlUSD)
+						? cp.pnlUSD
+						: Number.NaN
+				const closedVal =
+					Number.isFinite(dep) && Number.isFinite(pnl)
+						? dep + pnl
+						: Number.isFinite(cp.closedValueUSD)
+							? cp.closedValueUSD
+							: Number.NaN
+				const vsH = Number.isFinite(merged.vsHodlDeltaUSD)
+					? merged.vsHodlDeltaUSD!
+					: Number.isFinite(cp.vsHodlDeltaUSD)
+						? cp.vsHodlDeltaUSD!
+						: Number.NaN
+				const estIl = Number.isFinite(vsH) && vsH < 0 ? vsH : 0
 				const hodlBasket = merged.hodlBasketUsdAtHorizon
 
 				// Extract tick range — three sources, in priority order:
@@ -1328,7 +1346,11 @@ export async function enrichAllBluefinClosedPositions(
 					...(enrichedTickUpper != null ? { tickUpper: enrichedTickUpper } : {}),
 					depositedUSD: dep,
 					pnlUSD: pnl,
-					pnlPct: Number.isFinite(merged.pnlPct) ? merged.pnlPct! : 0,
+					pnlPct: Number.isFinite(merged.pnlPct)
+						? merged.pnlPct!
+						: Number.isFinite(cp.pnlPct)
+							? cp.pnlPct
+							: Number.NaN,
 					closedValueUSD: closedVal,
 					totalFeesCollectedUSD: feesUsd,
 					lifetimeEarningsUSD: Number.isFinite(merged.lifetimeEarningsUSD)
@@ -1340,8 +1362,14 @@ export async function enrichAllBluefinClosedPositions(
 					hodlTokenAAmount: merged.hodlTokenAAmount,
 					hodlTokenBAmount: merged.hodlTokenBAmount,
 					vsHodlDeltaUSD: vsH,
-					aprEstimatePct: Number.isFinite(merged.aprEstimatePct) ? merged.aprEstimatePct! : 0,
-					partialHistory: partial || merged.historyPartial === true,
+					aprEstimatePct: Number.isFinite(merged.aprEstimatePct)
+						? merged.aprEstimatePct!
+						: Number.NaN,
+					partialHistory:
+						partial ||
+						merged.historyPartial === true ||
+						cp.partialHistory === true ||
+						!Number.isFinite(pnl),
 					hodlBasketUsdAtClose:
 						hodlBasket != null && Number.isFinite(hodlBasket) ? hodlBasket : null,
 					horizonPriceA_USD: merged.horizonPriceA_USD ?? null,

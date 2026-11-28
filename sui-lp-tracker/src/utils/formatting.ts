@@ -148,6 +148,33 @@ export function formatUtcEnGbHistory(timestampSec: number): string {
 	})
 }
 
+const ACTIVITY_TZ = 'Europe/Kyiv'
+
+/** Activity timestamps — one format everywhere (uk-UA + Kyiv). */
+export function formatActivityDateTime(ms: number | null | undefined): string {
+	if (ms == null || !Number.isFinite(ms) || ms <= 0) return '—'
+	return new Date(ms).toLocaleString('uk-UA', {
+		timeZone: ACTIVITY_TZ,
+		day: '2-digit',
+		month: '2-digit',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		second: '2-digit',
+		hour12: false,
+	})
+}
+
+export function formatActivityDate(ms: number | null | undefined): string {
+	if (ms == null || !Number.isFinite(ms) || ms <= 0) return '—'
+	return new Date(ms).toLocaleDateString('uk-UA', {
+		timeZone: ACTIVITY_TZ,
+		day: '2-digit',
+		month: '2-digit',
+		year: 'numeric',
+	})
+}
+
 /**
  * Скорочення package id з coin type (рядок `0x…::module::TYP`), як у гаманці.
  */

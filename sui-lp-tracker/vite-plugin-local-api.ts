@@ -1,5 +1,5 @@
 import type { Plugin, ViteDevServer } from 'vite'
-import type { VercelReq, VercelRes } from './api/_lib/vercelRequest.ts'
+import type { VercelReq, VercelRes } from './api/_lib/httpRequest.ts'
 import { isLocalApiPath, localApiHandlerModule, pathnameOf } from './local-api-paths.ts'
 import { hydrateViteServerEnv } from './vite-server-env.ts'
 

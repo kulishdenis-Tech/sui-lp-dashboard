@@ -232,8 +232,14 @@ function PoolPairCell({
 function PnlCell({ p, show }: { p: OpenPosition; show: boolean }) {
 	if (!show) return <Dash />
 	const n = p.pnlUSD
-	const cls =
-		n > 0 ? 'text-app-profit' : n < 0 ? 'text-app-loss' : 'text-slate-300'
+	if (!Number.isFinite(n)) {
+		return (
+			<span className="font-mono text-slate-500" title="On-chain history not enriched yet">
+				—
+			</span>
+		)
+	}
+	const cls = n > 0 ? 'text-app-profit' : n < 0 ? 'text-app-loss' : 'text-slate-300'
 	return <span className={`font-mono ${cls}`}>{formatUSD(n)}</span>
 }
 

@@ -9,6 +9,11 @@ import {
 } from '@/services/lpEventIdbCache'
 import { PROTOCOL_PACKAGES } from '@/utils/constants'
 import { querySenderAndMoveEventTypes } from '@/services/querySenderMoveEvents'
+import {
+	clearCetusPageCursor,
+	loadCetusPageCursor,
+	saveCetusPageCursor,
+} from '@/services/cetusPageCursor'
 
 // ---------------------------------------------------------------------------
 // Event type detection
@@ -577,6 +582,8 @@ function isCriticalEmptyTypedPath(typePath: string): boolean {
 export type CetusWalletScanResult = {
 	rawByPosition: Map<string, ChainEventLike[]>
 	historyPartial: boolean
+	/** Sender pagination cursor when page_cap truncated — resume next sync. */
+	pageCursor?: { eventSeq: string; txDigest: string } | null
 }
 
 export async function scanCetusWalletEvents(
@@ -634,13 +641,19 @@ async function _scanCetusWalletEventsInner(
 
 	// ── Scan chain: typed Sender+MoveEventType first (per-protocol, archive GraphQL) ──
 	const newEvents: ChainEventLike[] = []
-	let cursor: { eventSeq: string; txDigest: string } | null | undefined
+	const resumeCursor = loadCetusPageCursor(walletNorm)
+	let cursor: { eventSeq: string; txDigest: string } | null | undefined = resumeCursor ?? undefined
 	let hasMore = true
 	let reachedCutoff = false
 	let pagesScanned = 0
 	/** Set to true if any page timed out — prevents saving empty results to IDB */
 	let senderScanTimedOut = false
-	let historyPartial = cached?.historyPartial === true
+	let historyPartial = cached?.historyPartial === true || resumeCursor != null
+	if (resumeCursor) {
+		console.log(
+			`[cetus-scan] resuming Sender from saved page_cap cursor ${resumeCursor.txDigest.slice(0, 10)}…`,
+		)
+	}
 
 	const PAGE_TIMEOUT_MS = 12_000
 
@@ -676,10 +689,12 @@ async function _scanCetusWalletEventsInner(
 		)
 		for (let page = 0; page < fallbackPages && hasMore && !reachedCutoff; page++) {
 			try {
-				const r = await Promise.race([
+				type QueryEventsPage = Awaited<ReturnType<typeof suiClient.queryEvents>>
+				const pageCursor = cursor ?? undefined
+				const r: QueryEventsPage = await Promise.race([
 					suiClient.queryEvents({
 						query: { Sender: walletAddress },
-						cursor: cursor ?? undefined,
+						cursor: pageCursor,
 						limit: EVENTS_PER_PAGE,
 						order: 'descending',
 					}),
@@ -710,13 +725,19 @@ async function _scanCetusWalletEventsInner(
 				break
 			}
 		}
+		if (historyPartial && cursor?.eventSeq && cursor?.txDigest) {
+			saveCetusPageCursor(walletNorm, { eventSeq: cursor.eventSeq, txDigest: cursor.txDigest })
+		} else if (!historyPartial) {
+			clearCetusPageCursor(walletNorm)
+		}
 		console.log(
-			`[cetus-scan] Sender fallback: ${pagesScanned} pages, ${newEvents.length} Cetus LP events (criticalEmpty=${criticalTypedEmpty})`,
+			`[cetus-scan] Sender fallback: ${pagesScanned} pages, ${newEvents.length} Cetus LP events (criticalEmpty=${criticalTypedEmpty}, pageCap=${historyPartial && hasMore})`,
 		)
 	}
 
-	// Nothing new on warm start — return cached map as-is (no IDB write needed)
-	if (newEvents.length === 0 && cacheUsable) {
+	// Nothing new on warm start — return cached map as-is (no IDB write needed).
+	// If a page_cap resume cursor is pending, keep going so the next pages are fetched.
+	if (newEvents.length === 0 && cacheUsable && !resumeCursor) {
 		console.log(
 			`[cetus-scan] Warm start: returning ${baseEvByPos.size} cached positions, keys:`,
 			[...baseEvByPos.keys()].map((k) => k.slice(0, 16)),
@@ -724,6 +745,7 @@ async function _scanCetusWalletEventsInner(
 		return {
 			rawByPosition: baseEvByPos,
 			historyPartial: historyPartial || cached?.historyPartial === true,
+			pageCursor: null,
 		}
 	}
 
@@ -800,7 +822,14 @@ async function _scanCetusWalletEventsInner(
 		saveCetusSenderCache(walletNorm, baseEvByPos, historyPartial)
 	}
 
-	return { rawByPosition: baseEvByPos, historyPartial }
+	const pageCursor =
+		historyPartial && cursor?.eventSeq && cursor?.txDigest
+			? { eventSeq: cursor.eventSeq, txDigest: cursor.txDigest }
+			: null
+	if (pageCursor) saveCetusPageCursor(walletNorm, pageCursor)
+	else if (!historyPartial) clearCetusPageCursor(walletNorm)
+
+	return { rawByPosition: baseEvByPos, historyPartial, pageCursor }
 }
 
 // ---------------------------------------------------------------------------

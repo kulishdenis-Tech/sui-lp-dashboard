@@ -278,7 +278,13 @@ export function ClosedPositionsTable({ allClosed, protocolFilter }: Props) {
 					{rows.map((c) => {
 						const pnl = c.pnlUSD
 						const roi = c.pnlPct
-						const pnlCls = pnl > 0 ? 'text-app-profit' : pnl < 0 ? 'text-app-loss' : 'text-slate-300'
+						const pnlCls = !Number.isFinite(pnl)
+							? 'text-slate-400'
+							: pnl > 0
+								? 'text-app-profit'
+								: pnl < 0
+									? 'text-app-loss'
+									: 'text-slate-300'
 						const roiCls = Number.isFinite(roi)
 							? roi > 0
 								? 'text-app-profit'

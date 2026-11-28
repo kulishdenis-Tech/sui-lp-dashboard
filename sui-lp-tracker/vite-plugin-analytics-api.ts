@@ -4,7 +4,7 @@ import type { Plugin } from 'vite'
 import { routesFor } from './api/routeContract.ts'
 import { hydrateViteServerEnv } from './vite-server-env.ts'
 
-/** Same shape as `api/_lib/vercelRequest.ts` (avoid importing that module in node tsconfig — it references `window`). */
+/** Same shape as `api/_lib/httpRequest.ts` (avoid importing that module in node tsconfig — it references `window`). */
 type VercelReq = {
 	method?: string
 	query: Record<string, string | string[] | undefined>
@@ -80,7 +80,7 @@ function readRawBody(req: ConnectReq): Promise<string> {
 	})
 }
 
-/** Mirror `api/_lib/vercelRequest.ts` VercelRes against a Connect response. */
+/** Mirror `api/_lib/httpRequest.ts` VercelRes against a Connect response. */
 function adaptRes(res: ConnectRes): VercelRes {
 	let statusCode = 200
 	const api: VercelRes = {
