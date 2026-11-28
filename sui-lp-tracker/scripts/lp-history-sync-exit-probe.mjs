@@ -19,8 +19,14 @@ healthTimer = null
 
 try {
 	const undici = process.getBuiltinModule?.('undici')
-	const dispatcher = undici?.getGlobalDispatcher?.()
-	if (dispatcher?.destroy) await dispatcher.destroy()
+	if (undici?.Agent && undici.setGlobalDispatcher) {
+		const agent = new undici.Agent({ keepAliveTimeout: 1, keepAliveMaxTimeout: 1, connections: 1 })
+		undici.setGlobalDispatcher(agent)
+		if (agent.destroy) await agent.destroy()
+	} else {
+		const dispatcher = undici?.getGlobalDispatcher?.()
+		if (dispatcher?.destroy) await dispatcher.destroy()
+	}
 } catch {
 	/* */
 }

@@ -2,9 +2,9 @@
 
 ## 2.5.15
 
-- `lp-history:sync`: процес завершується сам — `releaseNodeSyncHandles` (undici keep-alive, RPC health timers, Supabase singleton), `finally` + `process.exit`, watchdog `SYNC_HARD_TIMEOUT_MS` (default 25m, exit 2).
+- `lp-history:sync`: після роботи процес висів ~4m54s на undici keep-alive → short-lived Agent (`keepAliveTimeout=1`), `destroy` agents + явний `process.exit`; watchdog `SYNC_HARD_TIMEOUT_MS` (default 25m, exit 2).
 - Incomplete/truncated/meta_miss closed: upsert лише нових рядків, без wipe відомих closed; лог `incomplete=…`.
-- `deploy/`: systemd units (dashboard, snapshot 5m, history 15m / TimeoutStartSec=30m, update 10m, worker) + `bin/update.sh` + README (без секретів).
+- `deploy/`: systemd як на сервері (`EnvironmentFile=…/sui-lp-tracker/.env`, history/worker `Nice=10`, history `TimeoutStartSec=1800`); README — прибрати drop-in `TimeoutStartSec=600`.
 
 ## 2.5.14
 

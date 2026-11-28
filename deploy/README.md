@@ -1,6 +1,6 @@
 # Home server deploy (systemd)
 
-Prod runs on a Linux box at `/opt/sui-lp-dashboard` as user `sui-lp` (Node 22).
+Prod: `/opt/sui-lp-dashboard`, user `sui-lp`, Node 22.
 Code tracks `origin/master` — `sui-lp-update.timer` pulls every ~10 minutes.
 Do **not** put `.env`, API keys, or wallet nicknames in git.
 
@@ -15,7 +15,8 @@ deploy/
 
 ## Required env (names only)
 
-File: `/opt/sui-lp-dashboard/.env` (loaded via `EnvironmentFile=`).
+File (verified on server): `/opt/sui-lp-dashboard/sui-lp-tracker/.env`  
+(`EnvironmentFile=` in all units — **not** the repo root.)
 
 | Variable | Used by |
 |----------|---------|
@@ -33,7 +34,7 @@ File: `/opt/sui-lp-dashboard/.env` (loaded via `EnvironmentFile=`).
 | `PORT` | dashboard (default 4173 via unit) |
 | `WORKER_INTERVAL_MS` | optional overview poll interval |
 
-Never commit values. `# CONFIRM ON SERVER` in units marks paths that may differ (e.g. `.env` under `sui-lp-tracker/`).
+Never commit values.
 
 ## One-time install
 
@@ -43,7 +44,7 @@ sudo mkdir -p /opt/sui-lp-dashboard && sudo chown sui-lp:sui-lp /opt/sui-lp-dash
 sudo -u sui-lp git clone https://github.com/kulishdenis-Tech/sui-lp-dashboard /opt/sui-lp-dashboard
 cd /opt/sui-lp-dashboard
 sudo -u sui-lp npm ci
-# create /opt/sui-lp-dashboard/.env (see table above)
+# create /opt/sui-lp-dashboard/sui-lp-tracker/.env (see table above)
 sudo -u sui-lp bash -lc 'cd sui-lp-tracker && npm run build'
 chmod +x /opt/sui-lp-dashboard/deploy/bin/update.sh
 
@@ -61,18 +62,37 @@ sudo systemctl enable --now \
 
 Dashboard: `http://<tailscale-host>:4173`.
 
-## Units
+## Units (verified vs server)
 
 | Unit | Role |
 |------|------|
-| `sui-lp-dashboard.service` | `serve:prod` on `:4173` |
-| `sui-lp-worker.service` | overview cache writer |
+| `sui-lp-dashboard.service` | `WorkingDirectory=…/sui-lp-tracker`, `serve:prod` `:4173` |
+| `sui-lp-worker.service` | `Nice=10`, `Restart=always`, `RestartSec=10` |
 | `sui-lp-snapshot.timer` | every **5 min** → `snapshot:once` + health |
-| `sui-lp-history.timer` | every **15 min** → `lp-history:sync` (`TimeoutStartSec=1800`) |
+| `sui-lp-history.service` | oneshot, `Nice=10`, `TimeoutStartSec=1800`, `npm run lp-history:sync` |
+| `sui-lp-history.timer` | `OnBootSec=3min`, `OnUnitActiveSec=15min`, `Persistent=true` |
 | `sui-lp-update.timer` | every **10 min** → `deploy/bin/update.sh` |
 
-`sui-lp-history.service` uses a 30-minute `TimeoutStartSec` as a safety net only.
-The sync script exits on its own (`process.exit` + `SYNC_HARD_TIMEOUT_MS`); a 10-minute patch is not required after v2.5.15.
+### Remove the history TimeoutStartSec=600 drop-in (after v2.5.15)
+
+On the server there was a temporary override (~10 min) because `lp-history:sync` sat on undici keep-alive (~4m54s after work) instead of exiting promptly.
+
+After this code is on master and units are refreshed:
+
+```bash
+# list drop-ins
+systemctl cat sui-lp-history.service
+# typical path:
+sudo rm -rf /etc/systemd/system/sui-lp-history.service.d
+# re-copy unit from repo (TimeoutStartSec=1800 safety net only)
+sudo cp /opt/sui-lp-dashboard/deploy/systemd/sui-lp-history.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl restart sui-lp-history.timer
+# confirm no 600 override remains:
+systemctl show sui-lp-history.service -p TimeoutStartUSec
+```
+
+Expected: `TimeoutStartUSec=30min` (1800s), not 10min.
 
 ## Check
 
@@ -87,8 +107,6 @@ cd /opt/sui-lp-dashboard/sui-lp-tracker && npm run snapshot:health
 ```
 
 ## Manual update / rollback
-
-Prefer the timer. Manual:
 
 ```bash
 sudo -u sui-lp /opt/sui-lp-dashboard/deploy/bin/update.sh
@@ -106,4 +124,4 @@ sudo systemctl restart sui-lp-dashboard.service sui-lp-worker.service
 
 ## Legacy path
 
-Older units lived under `sui-lp-tracker/deploy/`. Prefer this top-level `deploy/` tree going forward.
+Older units lived under `sui-lp-tracker/deploy/`. Prefer this top-level `deploy/` tree.

@@ -7,8 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=sui-lp
 WorkingDirectory=/opt/sui-lp-dashboard
-# CONFIRM ON SERVER
-EnvironmentFile=/opt/sui-lp-dashboard/.env
+EnvironmentFile=/opt/sui-lp-dashboard/sui-lp-tracker/.env
 Environment=NODE_ENV=production
 # Pull + npm ci + build can take several minutes on a small box.
 TimeoutStartSec=900

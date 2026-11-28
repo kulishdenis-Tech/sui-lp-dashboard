@@ -3,17 +3,25 @@
  * Run: npm run lp-history:sync
  *
  * Exit codes: 0 = all ok, 1 = wallet errors, 2 = hard watchdog timeout.
- * Always process.exit after work — undici keep-alive / RPC timers otherwise hang oneshot systemd.
+ *
+ * Prod diagnosis: after ~2 min of real work the process sat ~4m54s on undici
+ * keep-alive sockets, then exited 0. Fix: short-lived Agent + destroy agents +
+ * explicit process.exit (do not rely on event-loop drain).
  */
 import { installNodeIdbShim } from '../server/nodeIdbShim'
 installNodeIdbShim()
 
 import { ensureWatchedWallets } from '../api/_lib/supabaseSnapshots'
 import { syncLpHistoryForWallet, type SyncLpHistoryResult } from '../src/services/server/syncLpHistory'
-import { releaseNodeSyncHandles } from '../src/services/server/nodeSyncShutdown'
+import {
+	installSyncFetchAgent,
+	releaseNodeSyncHandles,
+} from '../src/services/server/nodeSyncShutdown'
 
 const DEFAULT_HARD_TIMEOUT_MS = 25 * 60 * 1000
 const EXIT_FLUSH_MS = 50
+
+installSyncFetchAgent()
 
 function hardTimeoutMs(): number {
 	const raw = process.env.SYNC_HARD_TIMEOUT_MS
@@ -31,8 +39,11 @@ function formatWalletLine(r: SyncLpHistoryResult): string {
 	)
 }
 
+/** Flush logs briefly, then force-exit. Timer stays referenced so exit always runs. */
 function exitSoon(code: number): void {
-	setTimeout(() => process.exit(code), EXIT_FLUSH_MS).unref?.()
+	setTimeout(() => {
+		process.exit(code)
+	}, EXIT_FLUSH_MS)
 }
 
 export type LpHistorySyncRun = {
@@ -83,7 +94,8 @@ async function main(): Promise<void> {
 		)
 		void releaseNodeSyncHandles().finally(() => process.exit(2))
 	}, timeoutMs)
-	watchdog.unref?.()
+	// Watchdog must stay referenced until cleared — otherwise a hang after unref would never fire.
+	void watchdog
 
 	let code: 0 | 1 | 2 = 0
 	try {

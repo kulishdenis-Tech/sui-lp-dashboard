@@ -8,8 +8,7 @@ OnFailure=sui-lp-snapshot-alert.service
 Type=oneshot
 User=sui-lp
 WorkingDirectory=/opt/sui-lp-dashboard/sui-lp-tracker
-# CONFIRM ON SERVER
-EnvironmentFile=/opt/sui-lp-dashboard/.env
+EnvironmentFile=/opt/sui-lp-dashboard/sui-lp-tracker/.env
 Environment=NODE_ENV=production
 TimeoutStartSec=600
 ExecStart=/usr/bin/npm run snapshot:once

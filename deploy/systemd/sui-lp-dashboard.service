@@ -7,8 +7,7 @@ Wants=network-online.target
 Type=simple
 User=sui-lp
 WorkingDirectory=/opt/sui-lp-dashboard/sui-lp-tracker
-# CONFIRM ON SERVER: some installs keep .env under sui-lp-tracker/
-EnvironmentFile=/opt/sui-lp-dashboard/.env
+EnvironmentFile=/opt/sui-lp-dashboard/sui-lp-tracker/.env
 Environment=NODE_ENV=production
 Environment=PORT=4173
 ExecStart=/usr/bin/npm run serve:prod

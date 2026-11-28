@@ -7,9 +7,9 @@ Wants=network-online.target
 Type=oneshot
 User=sui-lp
 WorkingDirectory=/opt/sui-lp-dashboard/sui-lp-tracker
-# CONFIRM ON SERVER
-EnvironmentFile=/opt/sui-lp-dashboard/.env
+EnvironmentFile=/opt/sui-lp-dashboard/sui-lp-tracker/.env
 Environment=NODE_ENV=production
-# Safety net after code-level exit/watchdog (SYNC_HARD_TIMEOUT_MS default 25m). Not a 10m patch.
+Nice=10
+# Safety net only (code exits via process.exit + SYNC_HARD_TIMEOUT_MS). Not the old 10m drop-in.
 TimeoutStartSec=1800
 ExecStart=/usr/bin/npm run lp-history:sync
