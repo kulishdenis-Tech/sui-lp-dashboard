@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.15
+
+- `lp-history:sync`: процес завершується сам — `releaseNodeSyncHandles` (undici keep-alive, RPC health timers, Supabase singleton), `finally` + `process.exit`, watchdog `SYNC_HARD_TIMEOUT_MS` (default 25m, exit 2).
+- Incomplete/truncated/meta_miss closed: upsert лише нових рядків, без wipe відомих closed; лог `incomplete=…`.
+- `deploy/`: systemd units (dashboard, snapshot 5m, history 15m / TimeoutStartSec=30m, update 10m, worker) + `bin/update.sh` + README (без секретів).
+
 ## 2.5.14
 
 - Momentum closed: не кешувати порожній `getAllPools`; `meta_miss` / truncated empty → `incomplete` (не silent `[]`). N11 під multi-lane більше не FAIL на 0 при живих 49.

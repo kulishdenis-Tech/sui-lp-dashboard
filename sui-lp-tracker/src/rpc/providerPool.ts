@@ -273,6 +273,15 @@ export class RpcProviderPool {
 		}
 	}
 
+	/** Stop the health interval so oneshot CLI scripts can drain the event loop. */
+	dispose(): void {
+		if (this.healthTimer != null) {
+			clearInterval(this.healthTimer)
+			this.healthTimer = null
+		}
+		this.onUrlChange = []
+	}
+
 	private async probeUnhealthyProviders(): Promise<void> {
 		const now = Date.now()
 		for (const p of this.providers) {

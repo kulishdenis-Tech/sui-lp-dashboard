@@ -1,0 +1,15 @@
+[Unit]
+Description=SUI LP history sync (open + closed → Supabase)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sui-lp
+WorkingDirectory=/opt/sui-lp-dashboard/sui-lp-tracker
+# CONFIRM ON SERVER
+EnvironmentFile=/opt/sui-lp-dashboard/.env
+Environment=NODE_ENV=production
+# Safety net after code-level exit/watchdog (SYNC_HARD_TIMEOUT_MS default 25m). Not a 10m patch.
+TimeoutStartSec=1800
+ExecStart=/usr/bin/npm run lp-history:sync

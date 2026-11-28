@@ -117,6 +117,14 @@ export function getDashboardSuiClient(): SuiJsonRpcClient {
 
 /** Test helper. */
 export function _resetDashboardRpcPoolForTests(pool?: RpcProviderPool | null): void {
+	sharedPool?.dispose()
 	sharedPool = pool === undefined ? null : pool
+	sharedClient = null
+}
+
+/** Oneshot scripts: drop RPC health timers so Node can exit without process.exit. */
+export function disposeDashboardRpcPool(): void {
+	sharedPool?.dispose()
+	sharedPool = null
 	sharedClient = null
 }

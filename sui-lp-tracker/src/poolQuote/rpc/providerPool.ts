@@ -60,7 +60,13 @@ export function getRpcProviderPool(): RpcProviderPool {
 
 /** Test helper — reset singleton. */
 export function _resetRpcProviderPoolForTests(pool?: RpcProviderPool | null): void {
+	sharedPool?.dispose()
 	sharedPool = pool === undefined ? null : pool
+}
+
+export function disposeArbRpcPool(): void {
+	sharedPool?.dispose()
+	sharedPool = null
 }
 
 export function createTestRpcProviderPool(
