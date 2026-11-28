@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.17
+
+- Cetus closed without withdraw/exit value: PnL/ROI = NaN + `partial` (not −100%); closed enricher no longer coerces NaN→0.
+- Bluefin open seeds: NaN until history enrich; PnL cell shows "—" with tip; LP strip KPI already includes Bluefin when enriched.
+- LP tab strip: label `LP Value (excl. vaults)` vs Overview LP Value (includes vaults/Aftermath).
+- Cetus `page_cap`: persist Sender cursor (`_local/cetus-page-cursor.json`) and resume next `lp-history:sync`.
+- Remove Vercel/Windows leftovers (`vercel.json`, env ps1, deploy-now.bat, push.sh, cron snapshot, build-cron/bundles, qa-screenshots); `vercelRequest` → `httpRequest`.
+- Activity: single `formatActivityDateTime` (uk-UA / Europe/Kyiv); Vite `manualChunks` for appStore + heavy libs.
+
 ## 2.5.16
 
 - Hotfix: `lp-history:sync` did nothing in production since 2.5.15. The argv-based "is direct run" guard never matched under vite-node (argv[1] is the vite-node binary), so `main()` was skipped and the service exited 0 in ~1s. Guard now only skips under vitest.

@@ -1,7 +1,7 @@
-import type { VercelReq, VercelRes } from './_lib/vercelRequest.js'
-import { quotePoolImpact } from './_lib/pool-quote-bundle.mjs'
+import type { HttpReq, HttpRes } from './_lib/httpRequest.js'
+import { quotePoolImpact } from '../src/services/server/quotePoolImpact'
 
-function readBody(req: VercelReq): Record<string, unknown> {
+function readBody(req: HttpReq): Record<string, unknown> {
 	const b = req.body
 	if (b && typeof b === 'object' && !Array.isArray(b)) return b as Record<string, unknown>
 	if (typeof b === 'string') {
@@ -14,7 +14,7 @@ function readBody(req: VercelReq): Record<string, unknown> {
 	return {}
 }
 
-export default async function handler(req: VercelReq, res: VercelRes) {
+export default async function handler(req: HttpReq, res: HttpRes) {
 	if ((req.method ?? 'POST').toUpperCase() !== 'POST') {
 		res.status(405).json({ error: 'method not allowed' })
 		return

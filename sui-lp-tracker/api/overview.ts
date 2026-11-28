@@ -1,5 +1,5 @@
-import type { VercelReq, VercelRes } from './_lib/vercelRequest.js'
-import { q } from './_lib/vercelRequest.js'
+import type { VercelReq, VercelRes } from './_lib/httpRequest.js'
+import { q } from './_lib/httpRequest.js'
 import {
 	getOverviewForWallet,
 	overviewCachePath,

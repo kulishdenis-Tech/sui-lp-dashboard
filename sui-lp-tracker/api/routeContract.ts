@@ -1,9 +1,7 @@
 /**
  * One route table for the dashboard API.
- * Vercel serves `module`. The dev server must use the same module for
- * `shared-handler` routes. Dedicated Vite plugins keep routes that have no
- * shared module yet (candles, pool quote, OKX/CoinGecko proxies).
- * Do not also register `localApiPlugin()` — it would answer the same paths twice.
+ * `serve:prod` and Vite plugins load `module`. Dedicated plugins cover
+ * candles / OKX / CoinGecko. Do not also register `localApiPlugin()`.
  */
 export type DevAdapter =
 	| 'advisor-plugin'
@@ -11,7 +9,6 @@ export type DevAdapter =
 	| 'dedicated-plugin'
 	| 'stub'
 	| 'vite-proxy'
-	| 'vercel-only'
 
 export type ApiRoute = {
 	path: string
@@ -44,11 +41,6 @@ export const API_ROUTES: readonly ApiRoute[] = [
 	{ path: '/api/lp/pool-candles', module: null, devAdapter: 'dedicated-plugin' },
 	{ path: '/api/dev/portfolio-snapshot', module: null, devAdapter: 'dedicated-plugin' },
 	{ path: '/api/activity/export', module: null, devAdapter: 'dedicated-plugin' },
-	{
-		path: '/api/cron/portfolio-snapshot',
-		module: '/api/cron/portfolio-snapshot.ts',
-		devAdapter: 'vercel-only',
-	},
 	{ path: '/api/ext', module: '/api/ext.ts', devAdapter: 'stub' },
 	{
 		path: '/api/autopilot',

@@ -1,5 +1,5 @@
-import type { VercelReq, VercelRes } from './_lib/vercelRequest.js'
-import { q } from './_lib/vercelRequest.js'
+import type { VercelReq, VercelRes } from './_lib/httpRequest.js'
+import { q } from './_lib/httpRequest.js'
 import { isSupabaseConfigured } from './_lib/supabaseAdmin.js'
 import { ensureWatchedWallets } from './_lib/supabaseSnapshots.js'
 import { getLpHistoryForWallet, type LpHistoryStatus } from './_lib/supabaseLpHistory.js'

@@ -58,7 +58,6 @@ const HOP = new Set([
 const moduleByPath = new Map()
 for (const route of API_ROUTES) {
 	if (!route.module) continue
-	if (route.devAdapter === 'vercel-only') continue
 	if (route.path === '/api/ext') continue
 	moduleByPath.set(route.path, route.module)
 }

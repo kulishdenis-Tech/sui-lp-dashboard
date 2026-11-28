@@ -187,6 +187,26 @@ export default defineConfig({
 			),
 		},
 	},
+	build: {
+		chunkSizeWarningLimit: 900,
+		rollupOptions: {
+			output: {
+				manualChunks(id) {
+					if (id.includes('node_modules')) {
+						if (id.includes('@mysten')) return 'vendor-mysten'
+						if (id.includes('@tanstack') || id.includes('react-dom') || id.includes('/react/'))
+							return 'vendor-react'
+						return 'vendor'
+					}
+					if (id.includes('/src/store/appStore')) return 'appStore'
+					if (id.includes('/src/services/eventParser')) return 'lib-eventParser'
+					if (id.includes('/src/services/currentService')) return 'lib-current'
+					if (id.includes('/src/services/bluefinEnrichment')) return 'lib-bluefinEnrich'
+					return undefined
+				},
+			},
+		},
+	},
 	optimizeDeps: {
 		// Tell Vite to pre-bundle alphalend-sdk so dynamic import() works in the browser.
 		// `buffer` is included so the Node.js Buffer polyfill is available as a pre-bundled

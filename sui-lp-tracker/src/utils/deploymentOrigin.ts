@@ -1,8 +1,6 @@
-/** Base URL for same-deployment API routes when running on Vercel serverless/cron. */
+/** Base URL for same-host API when SERVER_PUBLIC_URL is set (home server / reverse proxy). */
 export function deploymentOrigin(): string | null {
 	if (typeof window !== 'undefined') return null
-	const vercel = process.env.VERCEL_URL
-	if (vercel) return `https://${vercel}`
 	const custom = process.env.SERVER_PUBLIC_URL
 	if (custom) return custom.replace(/\/$/, '')
 	return null

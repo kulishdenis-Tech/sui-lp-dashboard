@@ -1,4 +1,4 @@
-import type { VercelReq, VercelRes } from '../_lib/vercelRequest.js'
+import type { VercelReq, VercelRes } from '../_lib/httpRequest.js'
 import { getAdvisorStateSwr } from '@/services/server/advisorStateSwr'
 import {
 	pickQueryWalletParam,

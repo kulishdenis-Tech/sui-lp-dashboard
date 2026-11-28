@@ -60,7 +60,7 @@ Autopilot зібраний з актуальних файлів на диску,
 
 Бот слухає `127.0.0.1:5191`. Телефон у Tailscale відкриває `http://<ім'я>.ts.net:4173/`. Дашборд ходить до бота лише через `/api/autopilot`. Порт 5191 у tailnet не публікується.
 
-Маршрути зібрані в `sui-lp-tracker/api/routeContract.ts`. Dev-сервер і Vercel викликають одні й ті самі модулі для advisor, знімків, історії LP і візитів.
+Маршрути зібрані в `sui-lp-tracker/api/routeContract.ts`. Dev і `serve:prod` вантажать ті самі модулі для advisor, знімків, історії LP і візитів. Prod — домашній сервер (`deploy/`).
 
 `.env` лежить у `sui-lp-tracker/` і не комітиться. Шаблони без значень: `sui-lp-tracker/.env.example`, `sui-lp-autopilot/.env.example`.
 
