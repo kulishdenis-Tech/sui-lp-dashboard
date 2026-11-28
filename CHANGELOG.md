@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.16
+
+- Hotfix: `lp-history:sync` did nothing in production since 2.5.15. The argv-based "is direct run" guard never matched under vite-node (argv[1] is the vite-node binary), so `main()` was skipped and the service exited 0 in ~1s. Guard now only skips under vitest.
+
 ## 2.5.15
 
 - `lp-history:sync`: після роботи процес висів ~4m54s на undici keep-alive → short-lived Agent (`keepAliveTimeout=1`), `destroy` agents + явний `process.exit`; watchdog `SYNC_HARD_TIMEOUT_MS` (default 25m, exit 2).
