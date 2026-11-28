@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.15
+
+- `lp-history:sync`: після роботи процес висів ~4m54s на undici keep-alive → short-lived Agent (`keepAliveTimeout=1`), `destroy` agents + явний `process.exit`; watchdog `SYNC_HARD_TIMEOUT_MS` (default 25m, exit 2).
+- Incomplete/truncated/meta_miss closed: upsert лише нових рядків, без wipe відомих closed; лог `incomplete=…`.
+- `deploy/`: systemd як на сервері (`EnvironmentFile=…/sui-lp-tracker/.env`, history/worker `Nice=10`, history `TimeoutStartSec=1800`); README — прибрати drop-in `TimeoutStartSec=600`.
+
 ## 2.5.14
 
 - Momentum closed: не кешувати порожній `getAllPools`; `meta_miss` / truncated empty → `incomplete` (не silent `[]`). N11 під multi-lane більше не FAIL на 0 при живих 49.

@@ -1,0 +1,19 @@
+[Unit]
+Description=SUI LP overview worker (writes _local/overview-cache.json)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sui-lp
+WorkingDirectory=/opt/sui-lp-dashboard/sui-lp-tracker
+EnvironmentFile=/opt/sui-lp-dashboard/sui-lp-tracker/.env
+Environment=NODE_ENV=production
+Nice=10
+# WORKER_ADDRESSES (or nicknames file) required — see deploy/README.md
+ExecStart=/usr/bin/npm run worker
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -31,6 +31,11 @@ export function isSupabaseConfigured(): boolean {
 	return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
 }
 
+/** Drop the cached client so oneshot scripts do not retain the module-level handle. */
+export function resetSupabaseAdmin(): void {
+	_client = null
+}
+
 export type ClientPortfolioSnapshot = {
 	id: string
 	walletAddr: string

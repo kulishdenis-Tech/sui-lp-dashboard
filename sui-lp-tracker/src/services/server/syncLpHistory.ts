@@ -45,6 +45,9 @@ export type SyncLpHistoryResult = {
 	openMode: 'full' | 'delta'
 	/** queryEvents + queryTransactionBlocks during the open-history scan. */
 	rpcCalls: number
+	/** Adapter discovery truncated / meta_miss / page_cap — closed inventory not wiped. */
+	incomplete?: boolean
+	incompleteReason?: string
 	error?: string
 }
 
@@ -123,21 +126,29 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 
 		const knownClosed = await getLpHistoryForWallet(wallet, 'closed')
 		const knownOpen = await getLpHistoryForWallet(wallet, 'open')
+		const knownClosedCount = knownClosed.length
 		const knownIds = new Set(knownClosed.map((p) => p.positionId.toLowerCase()))
 		const knownOpenById = new Map(knownOpen.map((row) => [row.positionId.toLowerCase(), row]))
 
 		const discovered = await fetchClosedFromAdapters(wallet)
-		const newIds = fullResync
-			? discovered.positions.map((c) => c.id)
-			: discovered.positions.filter((c) => !knownIds.has(c.id.toLowerCase())).map((c) => c.id)
+		const incomplete = discovered.incomplete === true
+		// incomplete/truncated/meta_miss: never re-enrich or replace known closed — upsert new only.
+		const newIds =
+			fullResync && !incomplete
+				? discovered.positions.map((c) => c.id)
+				: discovered.positions.filter((c) => !knownIds.has(c.id.toLowerCase())).map((c) => c.id)
 
 		const closedResult =
 			newIds.length === 0
-				? { positions: [] as Awaited<ReturnType<typeof getClosedPositions>>['positions'], incomplete: discovered.incomplete, reason: discovered.reason }
+				? {
+						positions: [] as Awaited<ReturnType<typeof getClosedPositions>>['positions'],
+						incomplete,
+						reason: discovered.reason,
+					}
 				: await getClosedPositions(wallet, {
 						onlyIds: newIds,
 						prefetched: discovered.positions,
-						prefetchedIncomplete: discovered.incomplete,
+						prefetchedIncomplete: incomplete,
 						prefetchedReason: discovered.reason,
 					})
 		const closed = closedResult.positions
@@ -230,26 +241,29 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 			rows.push(row)
 		}
 
-		for (const prev of knownOpen) {
-			const pid = prev.positionId.toLowerCase()
-			if (openIdSet.has(pid)) continue
-			if (rows.some((row) => row.position_id.toLowerCase() === pid)) continue
-			const events = (prev.events ?? []) as unknown as PositionEvent[]
-			const closedAt = nextLpEventCursor(events, prev.lastEventTs)
-			rows.push(
-				openEventsToRow(wallet, {
-					positionId: prev.positionId,
-					protocol: prev.protocol,
-					pair: prev.pair,
-					events: prev.events,
-					openedAt: prev.openedAt,
-					scanPartial: prev.scanPartial,
-					status: 'closed',
-					closedAt,
-					lastEventTs: closedAt,
-					extra: { ...prev.position, historySync: 'closed-missing' },
-				}),
-			)
+		// Incomplete closed discovery: do not invent closed-missing from a partial open list.
+		if (!incomplete) {
+			for (const prev of knownOpen) {
+				const pid = prev.positionId.toLowerCase()
+				if (openIdSet.has(pid)) continue
+				if (rows.some((row) => row.position_id.toLowerCase() === pid)) continue
+				const events = (prev.events ?? []) as unknown as PositionEvent[]
+				const closedAt = nextLpEventCursor(events, prev.lastEventTs)
+				rows.push(
+					openEventsToRow(wallet, {
+						positionId: prev.positionId,
+						protocol: prev.protocol,
+						pair: prev.pair,
+						events: prev.events,
+						openedAt: prev.openedAt,
+						scanPartial: prev.scanPartial,
+						status: 'closed',
+						closedAt,
+						lastEventTs: closedAt,
+						extra: { ...prev.position, historySync: 'closed-missing' },
+					}),
+				)
+			}
 		}
 
 		for (const pos of openPositions) {
@@ -305,19 +319,22 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 			`[lp-history] ${wallet.slice(0, 10)}… rows=${rows.length} closedNew=${closed.length}/${discovered.positions.length}` +
 				` openEvents=${rows.filter((r) => r.status === 'open').length}` +
 				` openMode=${openMode} rpcCalls=${rpcCalls}` +
-				` incremental=${!fullResync}`,
+				` incremental=${!fullResync}` +
+				(incomplete ? ` incomplete=${discovered.reason ?? 'truncated'} knownClosed=${knownClosedCount}` : ''),
 		)
 		await upsertLpHistoryRows(rows)
 
 		return {
 			wallet,
 			ok: true,
-			closed: discovered.positions.length,
+			closed: incomplete ? Math.max(knownClosedCount, discovered.positions.length) : discovered.positions.length,
 			closedNew: closed.length,
 			open: rows.filter((r) => r.status === 'open').length,
 			incremental: !fullResync,
 			openMode,
 			rpcCalls,
+			incomplete: incomplete || undefined,
+			incompleteReason: incomplete ? discovered.reason ?? 'truncated' : undefined,
 		}
 	} catch (e) {
 		const error =
