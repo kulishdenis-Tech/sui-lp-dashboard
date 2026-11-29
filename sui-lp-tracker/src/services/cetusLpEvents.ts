@@ -257,7 +257,6 @@ export function cetusBurnedSeedsFromWalletMap(
 		}
 		// Close without recoverable ticks still counts as burned (ticks default 0).
 		if (!haveTicks) {
-			haveTicks = true
 			lowerTick = 0
 			upperTick = 0
 		}

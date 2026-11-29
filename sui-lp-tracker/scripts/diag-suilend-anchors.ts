@@ -141,20 +141,6 @@ for (const id of IDS) {
 		.filter(([ct]) => !liveCoins.has(ct))
 		.map(([ct, v]) => ({ coin: coinTail(ct), ...v }))
 
-	const marketsLive = [
-		...new Set(
-			w.suilend
-				.filter((o) =>
-					live.supplies.some((s) =>
-						o.deposits.some((d) => {
-							const ct = d.coin.startsWith('0x') ? d.coin : `0x${d.coin}`
-							return ct.toLowerCase() === s.coinType.toLowerCase()
-						}),
-					),
-				)
-				.map((o) => o.lending_market),
-		),
-	]
 	const marketsFix = w.suilend.map((o) => ({
 		market: o.lending_market.slice(0, 18) + '…',
 		obligation: o.obligation.slice(0, 18) + '…',
@@ -166,7 +152,6 @@ for (const id of IDS) {
 	const amountsApprox =
 		rows.length > 0 &&
 		rows.every((r) => {
-			const usd = r.usd_delta_pct as number | null
 			// if USD moved a lot but we still have the asset, lean price-drift when amount present
 			return typeof r.live_amount === 'number' && (r.live_amount as number) > 0
 		})

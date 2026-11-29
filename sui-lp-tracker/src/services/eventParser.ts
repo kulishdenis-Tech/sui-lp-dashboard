@@ -260,7 +260,7 @@ export async function scanBluefinWalletAllPositionEvents(walletAddress: string):
 		if (!idbEntry) {
 			console.log('[bf-scan] cold start wallet=', walletNormKey.slice(0, 12))
 			let typedClosedCount = 0
-			let typedOk = false
+			let typedOk: boolean
 			let typedPartial = true
 
 			try {
