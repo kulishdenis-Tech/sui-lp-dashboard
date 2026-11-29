@@ -1,0 +1,87 @@
+/**
+ * Period earnings report over two log samples: LP fees / rewards, vault rewards, lending net,
+ * and unclaimed rewards now. Shared by the daily and weekly Telegram briefs.
+ */
+import {
+	earnedDelta,
+	totalLendingEarned,
+	type EarningsSample,
+	type LendingEarned,
+} from '@/services/server/earningsLog'
+
+export type PeriodReport = {
+	total: number | null
+	lpFees: number | null
+	lpRewards: number | null
+	vaultRewards: number | null
+	lending: LendingEarned | null
+}
+
+export type UnclaimedNow = { lpRewards: number; lpFees: number; vault: number; lending: number; rewards: number; total: number }
+
+/**
+ * Fee/reward split of one position's period earnings. Without a claim in the period it is exact
+ * (unclaimed increments); with a claim the claimed part is attributed by the pre-claim unclaimed mix.
+ */
+function splitPosition(from: EarningsSample, to: EarningsSample, id: string): { fees: number; rewards: number } | null {
+	const total = earnedDelta(from, to, id)
+	if (total == null) return null
+	const a = from.positions.find((p) => p.id === id)
+	const b = to.positions.find((p) => p.id === id)
+	if (!a || !b || a.uF == null || a.uR == null || b.uF == null || b.uR == null) return { fees: total, rewards: 0 }
+	// Accrual = change in unclaimed + what was claimed (claimed amount split by the pre-claim mix).
+	const claimedDelta = Math.max(0, (b.claimed ?? 0) - (a.claimed ?? 0))
+	const prev = a.uF + a.uR
+	const fShare = claimedDelta > 0.005 && prev > 0 ? a.uF / prev : 1
+	const fees = Math.max(0, b.uF - a.uF + claimedDelta * fShare)
+	const rewards = Math.max(0, b.uR - a.uR + claimedDelta * (1 - fShare))
+	const sum = fees + rewards
+	return sum > 0 ? { fees: (fees / sum) * total, rewards: (rewards / sum) * total } : { fees: total, rewards: 0 }
+}
+
+function vaultRewardsDelta(from: EarningsSample, to: EarningsSample): number | null {
+	if (!from.vaults || !to.vaults) return null
+	let sum = 0
+	let any = false
+	for (const v of to.vaults) {
+		const a = from.vaults.find((x) => x.id === v.id)
+		if (!a || a.pending == null || v.pending == null) continue
+		const d = Math.max(0, v.pending + (v.claimed ?? 0) - (a.pending + (a.claimed ?? 0)))
+		sum += d
+		any = true
+	}
+	return any ? sum : null
+}
+
+export function periodReport(from: EarningsSample | null, to: EarningsSample | null): PeriodReport | null {
+	if (!from || !to) return null
+	let fees = 0
+	let rewards = 0
+	let lpAny = false
+	for (const p of to.positions) {
+		const s = splitPosition(from, to, p.id)
+		if (!s) continue
+		fees += s.fees
+		rewards += s.rewards
+		lpAny = true
+	}
+	const vault = vaultRewardsDelta(from, to)
+	const lending = totalLendingEarned(from, to)
+	if (!lpAny && vault == null && !lending) return null
+	return {
+		total: (lpAny ? fees + rewards : 0) + (vault ?? 0) + (lending?.usd ?? 0),
+		lpFees: lpAny ? fees : null,
+		lpRewards: lpAny ? rewards : null,
+		vaultRewards: vault,
+		lending,
+	}
+}
+
+export function unclaimedNow(s: EarningsSample): UnclaimedNow {
+	const lpRewards = s.positions.reduce((a, p) => a + (p.uR ?? 0), 0)
+	const lpFees = s.positions.reduce((a, p) => a + (p.uF ?? 0), 0)
+	const vault = (s.vaults ?? []).reduce((a, v) => a + (v.pending ?? 0), 0)
+	const lending = (s.lending ?? []).reduce((a, b) => a + (b.rewardsUSD ?? 0), 0)
+	const rewards = lpRewards + vault + lending
+	return { lpRewards, lpFees, vault, lending, rewards, total: rewards + lpFees }
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.8.0
+
+- Morning brief now opens with the overall picture: **Earned 24h** (vs previous day) split into LP fees / LP rewards / Vault rewards / Lending net, then **Unclaimed now** (rewards by LP / Vault / Lending, LP fees) with the change vs yesterday; then balances, LP and lending details.
+- Weekly report (Monday 07:00 Kyiv, after the daily one): earned 7d vs previous 7d, per-day line, best day, balance deltas, top LP positions.
+- Cetus-style vaults are tracked (pending + claimed incentive rewards).
+- Telegram price-move alerts for held non-stable wallet tokens (OKX 5m / 1h change >= `ALERT_PRICE_PCT`, default 5%, both directions, 30 min cooldown per token/window/direction), like the dashboard's in-browser spike alert.
+
 ## 2.7.1
 
 - Earnings log + morning brief now cover lending: per protocol book (AlphaLend, Navi, Current, Suilend, Scallop) net, APR, interest+rewards earned 24h vs the day before (cashflow difference; falls back to the protocol's daily estimate, marked `est.`), then peg / HF status.

@@ -6,6 +6,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { isCetusVaultPosition } from '@/utils/cetusVault'
+import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
+import { claimedEarningsUsdOrNull, unclaimedIncomeMetric } from '@/utils/positionDerivedMetrics'
 import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
 import { clmmRangeFromOpenPosition } from '@/utils/tickPriceRange'
 import { totalLifetimeEarningsUsdOrNull } from '@/utils/positionDerivedMetrics'
@@ -25,10 +28,25 @@ export type LpSamplePosition = {
 	band: LpBand
 	/** Cumulative claimed + unclaimed fees/rewards, USD. null = unknown this sample. */
 	earned: number | null
+	/** Unclaimed fee / reward legs and claimed history (USD), for the fees-vs-rewards split. */
+	uF?: number | null
+	uR?: number | null
+	claimed?: number | null
 	valueUSD: number
 	priceMin: number | null
 	priceMax: number | null
 	priceCur: number | null
+}
+
+/** Cetus-style vault (auto-compounding): rewards are tracked, compounded fees are not. */
+export type VaultSample = {
+	id: string
+	label: string
+	valueUSD: number
+	/** Pending (unclaimed) incentive rewards, USD. */
+	pending: number | null
+	/** Claimed rewards from history, USD. */
+	claimed: number | null
 }
 
 export type LendingBookSample = {
@@ -44,6 +62,8 @@ export type LendingBookSample = {
 	dailyEst: number | null
 	/** Net APR, percent. */
 	apr: number | null
+	/** Unclaimed lending rewards at spot, USD. */
+	rewardsUSD?: number
 }
 
 export type LendingBooksInput = Partial<Record<'alphalend' | 'navi' | 'current' | 'suilend' | 'scallop', LendingSnapshot | null | undefined>>
@@ -65,6 +85,7 @@ export type EarningsSample = {
 	positions: LpSamplePosition[]
 	/** Per lending protocol book (added in 2.7.1; absent in older samples). */
 	lending?: LendingBookSample[]
+	vaults?: VaultSample[]
 }
 
 export type EarningsLogFile = {
@@ -102,7 +123,19 @@ export function buildEarningsSample(
 	books?: LendingBooksInput,
 ): EarningsSample {
 	const out: LpSamplePosition[] = []
+	const vaults: VaultSample[] = []
 	for (const p of positions) {
+		if (isCetusVaultPosition(p) && !isCurrentMultiplyVaultPosition(p)) {
+			const pend = p.cetusVault?.pendingStakeRewards
+			vaults.push({
+				id: p.id,
+				label: `${p.protocol} ${p.pair}`,
+				valueUSD: fin(p.currentValueUSD) ?? 0,
+				pending: pend ? pend.reduce((a, r) => a + (fin(r.amountUSD) ?? 0), 0) : null,
+				claimed: claimedEarningsUsdOrNull(p),
+			})
+			continue
+		}
 		const band = classifyLpBand(p)
 		if (band !== 'in' && band !== 'near' && band !== 'above' && band !== 'below') continue
 		const range = (() => {
@@ -118,6 +151,12 @@ export function buildEarningsSample(
 			pair: p.pair,
 			band,
 			earned: fin(totalLifetimeEarningsUsdOrNull(p)),
+			...(() => {
+				const u = unclaimedIncomeMetric(p)
+				return u.complete
+					? { uF: fin(Math.max(0, p.unclaimedFeeUSD)), uR: fin(Math.max(0, p.unclaimedRewardUSD)), claimed: claimedEarningsUsdOrNull(p) }
+					: { uF: null, uR: null, claimed: claimedEarningsUsdOrNull(p) }
+			})(),
 			valueUSD: fin(p.currentValueUSD) ?? 0,
 			priceMin: fin(range?.priceMin),
 			priceMax: fin(range?.priceMax),
@@ -137,9 +176,10 @@ export function buildEarningsSample(
 			cumulative: fin(b.cashflowUsd?.resultUSD),
 			dailyEst: fin(b.dailyEarningsUSD),
 			apr: b.netAPR != null && Number.isFinite(b.netAPR) ? b.netAPR * 100 : null,
+			rewardsUSD: (b.rewardsToClaim ?? []).reduce((a, r) => a + (fin(r.valueUSD) ?? 0), 0),
 		})
 	}
-	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out, lending }
+	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out, lending, vaults }
 }
 
 /** Append a sample if the last one is older than SAMPLE_EVERY_MS; prune old history. Returns true if appended. */

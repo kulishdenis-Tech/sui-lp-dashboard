@@ -4,11 +4,12 @@ import {
 	DEFAULT_ALERT_CONFIG as CFG,
 	EMPTY_ALERT_STATE,
 	evaluateAlerts,
+	evaluatePriceMoves,
 	sendTelegram,
 	telegramConfigured,
 } from '@/services/server/alerts'
 import type { OverviewRiskLite } from '@/services/server/overviewTypes'
-import type { OpenPosition } from '@/types'
+import type { OpenPosition, TokenBalance } from '@/types'
 
 const row = (hf: number | null, id = 'r1'): OverviewRiskLite => ({
 	id,
@@ -120,5 +121,32 @@ describe('alerts', () => {
 		expect(await sendTelegram('x', env, boom)).toBe(false)
 		const ok = (async () => new Response('{}', { status: 200 })) as typeof fetch
 		expect(await sendTelegram('x', env, ok)).toBe(true)
+	})
+})
+
+describe('price move alerts', () => {
+	const tok = (symbol: string, c5: number | null, c1: number | null, bal = 10): TokenBalance =>
+		({ symbol, coinType: `0x::${symbol}`, humanBalance: bal, change5m: c5, change1h: c1, priceUSD: 1.82, valueUSD: 18.2 }) as unknown as TokenBalance
+
+	it('alerts on moves past the threshold in both directions, skips stables and empty balances', () => {
+		const r = evaluatePriceMoves({
+			tokens: [tok('SUI', 6.2, 1), tok('DEEP', -7.5, null), tok('USDC', 9, null), tok('WAL', 8, null, 0), tok('NS', 2, 3)],
+			prev: {},
+			now: T,
+		})
+		expect(r.messages).toHaveLength(1)
+		expect(r.messages[0]).toContain('SUI +6.2%</b> (5m)')
+		expect(r.messages[0]).toContain('DEEP −7.5%</b> (5m)')
+		expect(r.messages[0]).not.toContain('USDC')
+		expect(r.messages[0]).not.toContain('WAL')
+		expect(r.messages[0]).not.toContain('NS')
+	})
+
+	it('respects the 30 min cooldown per token/window/direction', () => {
+		const tokens = [tok('SUI', 6, null)]
+		const first = evaluatePriceMoves({ tokens, prev: {}, now: T })
+		expect(first.messages).toHaveLength(1)
+		expect(evaluatePriceMoves({ tokens, prev: first.price, now: T + 10 * 60_000 }).messages).toEqual([])
+		expect(evaluatePriceMoves({ tokens, prev: first.price, now: T + 31 * 60_000 }).messages).toHaveLength(1)
 	})
 })
