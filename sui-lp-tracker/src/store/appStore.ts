@@ -59,6 +59,7 @@ import {
 	getClosedPositions,
 } from '@/store/appStoreLoaders'
 import {
+	fetchServerPortfolioState,
 	loadPortfolioState,
 	savePortfolioState,
 } from '@/store/portfolioStateCache'
@@ -1322,7 +1323,8 @@ export async function hydratePortfolioFromCache(address: string): Promise<boolea
 	const hasData =
 		st.openPositions.length > 0 || st.tokenBalances.length > 0 || st.netWorth != null
 	if (hasData || _openPositionsAddress === address) return false
-	const snap = await loadPortfolioState(address)
+	// Local cache first (has Bluefin/Cetus enrichment); else the server worker's last state (new device).
+	const snap = (await loadPortfolioState(address)) ?? (await fetchServerPortfolioState(address))
 	if (!snap) return false
 	// A load may have started / filled the store while IDB was reading.
 	const cur = useAppStore.getState()

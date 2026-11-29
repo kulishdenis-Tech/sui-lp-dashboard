@@ -48,6 +48,16 @@ export type PortfolioSnapshotResult = {
 	positions: import('@/types').OpenPosition[]
 	/** Current lending book from the same load (HF / liq price). */
 	current: LendingSnapshot
+	/** Raw books from the same load — used to persist the full portfolio state for instant open. */
+	raw?: {
+		tokenBalances: Awaited<ReturnType<typeof getWalletBalance>>
+		lending: LendingSnapshot
+		navi: LendingSnapshot
+		current: LendingSnapshot
+		suilend: LendingSnapshot
+		scallop: LendingSnapshot
+		walletVisibleUSD: number
+	}
 }
 
 function logSnapErr(part: string, e: unknown) {
@@ -191,7 +201,7 @@ async function loadPortfolioSnapshotDetailedOnce(
 		logSnapErr('walletClassify', e)
 	}
 
-	return assemblePortfolioSnapshot({
+	const assembled = assemblePortfolioSnapshot({
 		walletAddr,
 		hourBucket: currentHourBucket(),
 		balanceOk,
@@ -209,6 +219,18 @@ async function loadPortfolioSnapshotDetailedOnce(
 		),
 		current,
 	})
+	return {
+		...assembled,
+		raw: {
+			tokenBalances: balance,
+			lending: lend,
+			navi,
+			current,
+			suilend,
+			scallop,
+			walletVisibleUSD: finiteUsd(walletVisibleUSD),
+		},
+	}
 }
 
 export function assemblePortfolioSnapshot(input: {

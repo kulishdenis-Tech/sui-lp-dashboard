@@ -122,3 +122,26 @@ export async function loadPortfolioState(wallet: string): Promise<PortfolioState
 		return null
 	}
 }
+
+/**
+ * Fallback for a device with no local cache: the worker's last full state from the server.
+ * Short timeout — it must never delay the normal load.
+ */
+export async function fetchServerPortfolioState(
+	wallet: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<PortfolioStateSnapshot | null> {
+	try {
+		const { apiUrl } = await import('@/utils/deploymentOrigin')
+		const url = apiUrl(`/api/portfolio-state?wallet=${encodeURIComponent(portfolioStateKey(wallet))}`)
+		const res = await fetchImpl(url, { signal: AbortSignal.timeout(4000) })
+		if (!res.ok) return null
+		const row = (await res.json()) as PortfolioStateSnapshot
+		if (!row || row.schema !== PORTFOLIO_STATE_SCHEMA) return null
+		if (!Array.isArray(row.openPositions) || !Array.isArray(row.tokenBalances)) return null
+		if (Date.now() - row.savedAt > PORTFOLIO_STATE_MAX_AGE_MS) return null
+		return row
+	} catch {
+		return null
+	}
+}
