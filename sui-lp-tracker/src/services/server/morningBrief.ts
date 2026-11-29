@@ -5,6 +5,8 @@
  */
 import {
 	earnedDelta,
+	lendingEarned,
+	totalLendingEarned,
 	outOfRangeForMs,
 	sampleAtOrBefore,
 	totalEarnedDelta,
@@ -141,20 +143,41 @@ export function buildMorningBrief(input: {
 	}
 
 	// Lending
-	if (input.riskRows.length) {
+	if (input.riskRows.length || cur.lending?.length) {
 		out.push('')
-		out.push(`🏦 <b>Lending ${money(cur.lendingNetUSD)}</b>${s24 ? `  (${signed(cur.lendingNetUSD - s24.lendingNetUSD)})` : ''}`)
+		out.push(`🏦 <b>Lending ${money(cur.lendingNetUSD)}</b>${s24 ? `  (${signed(cur.lendingNetUSD - s24.lendingNetUSD)} vs yesterday)` : ''}`)
+		const lend24 = totalLendingEarned(s24, cur)
+		const lendYday = totalLendingEarned(s48, s24)
+		if (lend24 == null) {
+			out.push('Earned 24h: collecting data')
+		} else {
+			const chg = lendYday && lendYday.usd > 0 ? Math.round(((lend24.usd - lendYday.usd) / lendYday.usd) * 100) : null
+			out.push(
+				`Earned 24h: <b>${signed(lend24.usd, 2)}</b>${lend24.estimated ? ' (est.)' : ''}` +
+					(lendYday ? `  (yesterday ${signed(lendYday.usd, 2)}${chg ? `, ${chg > 0 ? '+' : '−'}${Math.abs(chg)}%` : ''})` : ''),
+			)
+		}
+		for (const b of cur.lending ?? []) {
+			const e = lendingEarned(s24, cur, b.id)
+			const y = lendingEarned(s48, s24, b.id)
+			const parts = [`• ${esc(b.label)}  net ${money(b.netUSD)}`]
+			if (b.apr != null) parts.push(`APR ${b.apr.toFixed(1)}%`)
+			out.push(parts.join(' · '))
+			if (e) out.push(`  ${signed(e.usd, 2)}${e.estimated ? ' est.' : ''}${y ? ` (yday ${signed(y.usd, 2)}${trend(e.usd, y.usd)})` : ''}`)
+		}
+		const status: string[] = []
 		for (const r of input.riskRows.slice(0, 6)) {
 			const label = esc([r.protocolLabel, r.positionLabel].filter(Boolean).join(' · '))
 			if (r.stableLoop) {
 				const icon = r.pegAlert === 'p0' ? '🚨' : r.pegAlert === 'warning' ? '⚠️' : '✅'
-				out.push(` • ${label}  peg ${r.pegRate != null ? r.pegRate.toFixed(4) : '?'} ${icon}`)
+				status.push(`• ${label}  peg ${r.pegRate != null ? r.pegRate.toFixed(4) : '?'} ${icon}`)
 			} else if (r.healthFactor != null && Number.isFinite(r.healthFactor)) {
 				const hf = r.healthFactor
 				const icon = hf < DEFAULT_ALERT_CONFIG.hfCrit ? '🚨' : hf < DEFAULT_ALERT_CONFIG.hfWarn ? '⚠️' : '✅'
-				out.push(` • ${label}  HF ${hf.toFixed(2)} ${icon}`)
+				status.push(`• ${label}  HF ${hf.toFixed(2)} ${icon}`)
 			}
 		}
+		if (status.length) out.push('Risk:', ...status)
 	}
 	return out.join('\n')
 }

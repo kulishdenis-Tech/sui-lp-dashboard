@@ -64,7 +64,8 @@ async function runEarningsAndBrief(wallet, overview, loaded) {
 	try {
 		const now = Date.now()
 		const log = readEarningsLog(earningsFile)
-		const sample = buildEarningsSample(overview, loaded.positions, now)
+		const raw = loaded.full.raw
+		const sample = buildEarningsSample(overview, loaded.positions, now, raw ? { alphalend: raw.lending, navi: raw.navi, current: raw.current, suilend: raw.suilend, scallop: raw.scallop } : undefined)
 		if (appendSample(log, wallet, sample)) writeEarningsLog(earningsFile, log)
 		if (!telegramConfigured()) return
 		let sent = {}

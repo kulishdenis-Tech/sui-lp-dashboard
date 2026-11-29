@@ -9,7 +9,7 @@ import path from 'node:path'
 import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
 import { clmmRangeFromOpenPosition } from '@/utils/tickPriceRange'
 import { totalLifetimeEarningsUsdOrNull } from '@/utils/positionDerivedMetrics'
-import type { OpenPosition } from '@/types'
+import type { LendingSnapshot, OpenPosition } from '@/types'
 
 export const SAMPLE_EVERY_MS = 15 * 60_000
 const FULL_KEEP_MS = 3 * 24 * 3600_000
@@ -31,6 +31,31 @@ export type LpSamplePosition = {
 	priceCur: number | null
 }
 
+export type LendingBookSample = {
+	id: string
+	label: string
+	netUSD: number
+	supplied: number
+	borrowed: number
+	hf: number | null
+	/** Cumulative interest + rewards (price move excluded); null when the protocol has no cashflow. */
+	cumulative: number | null
+	/** Protocol-reported daily earnings estimate (current rate), USD. */
+	dailyEst: number | null
+	/** Net APR, percent. */
+	apr: number | null
+}
+
+export type LendingBooksInput = Partial<Record<'alphalend' | 'navi' | 'current' | 'suilend' | 'scallop', LendingSnapshot | null | undefined>>
+
+const BOOK_LABELS: Record<keyof LendingBooksInput, string> = {
+	alphalend: 'AlphaLend',
+	navi: 'Navi',
+	current: 'Current',
+	suilend: 'Suilend',
+	scallop: 'Scallop',
+}
+
 export type EarningsSample = {
 	ts: number
 	net: number
@@ -38,6 +63,8 @@ export type EarningsSample = {
 	lpUSD: number
 	lendingNetUSD: number
 	positions: LpSamplePosition[]
+	/** Per lending protocol book (added in 2.7.1; absent in older samples). */
+	lending?: LendingBookSample[]
 }
 
 export type EarningsLogFile = {
@@ -72,6 +99,7 @@ export function buildEarningsSample(
 	totals: { net: number; walletUSD: number; lpUSD: number; lendingNetUSD: number },
 	positions: readonly OpenPosition[],
 	now: number,
+	books?: LendingBooksInput,
 ): EarningsSample {
 	const out: LpSamplePosition[] = []
 	for (const p of positions) {
@@ -96,7 +124,22 @@ export function buildEarningsSample(
 			priceCur: fin(range?.priceCurrent),
 		})
 	}
-	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out }
+	const lending: LendingBookSample[] = []
+	for (const [id, b] of Object.entries(books ?? {}) as Array<[keyof LendingBooksInput, LendingSnapshot | null | undefined]>) {
+		if (!b || (b.supplies.length === 0 && b.borrows.length === 0)) continue
+		lending.push({
+			id,
+			label: BOOK_LABELS[id],
+			netUSD: fin(b.netValueUSD) ?? 0,
+			supplied: fin(b.totalSuppliedUSD) ?? 0,
+			borrowed: fin(b.totalBorrowedUSD) ?? 0,
+			hf: fin(b.healthFactor),
+			cumulative: fin(b.cashflowUsd?.resultUSD),
+			dailyEst: fin(b.dailyEarningsUSD),
+			apr: b.netAPR != null && Number.isFinite(b.netAPR) ? b.netAPR * 100 : null,
+		})
+	}
+	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out, lending }
 }
 
 /** Append a sample if the last one is older than SAMPLE_EVERY_MS; prune old history. Returns true if appended. */
@@ -166,4 +209,41 @@ export function outOfRangeForMs(list: readonly EarningsSample[], id: string, now
 		since = list[i]!.ts
 	}
 	return now - since
+}
+
+export type LendingEarned = { usd: number; estimated: boolean }
+
+/**
+ * Interest + rewards earned by one lending book between two samples.
+ * Uses the cumulative cashflow difference; falls back to the protocol's daily estimate when the
+ * cashflow is missing or jumps implausibly (history rescan, deposit/closure), flagged `estimated`.
+ */
+export function lendingEarned(from: EarningsSample | null, to: EarningsSample | null, id: string): LendingEarned | null {
+	if (!from || !to) return null
+	const a = from.lending?.find((b) => b.id === id)
+	const b = to.lending?.find((x) => x.id === id)
+	if (!b) return null
+	const spanDays = (to.ts - from.ts) / 86_400_000
+	if (a?.cumulative != null && b.cumulative != null) {
+		const d = b.cumulative - a.cumulative
+		const cap = Math.max(1, b.netUSD) * 0.05 * Math.max(spanDays, 0.1)
+		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
+	}
+	if (b.dailyEst != null) return { usd: b.dailyEst * spanDays, estimated: true }
+	return null
+}
+
+export function totalLendingEarned(from: EarningsSample | null, to: EarningsSample | null): LendingEarned | null {
+	if (!from || !to?.lending) return null
+	let usd = 0
+	let any = false
+	let estimated = false
+	for (const b of to.lending) {
+		const e = lendingEarned(from, to, b.id)
+		if (!e) continue
+		usd += e.usd
+		any = true
+		estimated = estimated || e.estimated
+	}
+	return any ? { usd, estimated } : null
 }

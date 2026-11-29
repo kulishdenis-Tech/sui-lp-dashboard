@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.1
+
+- Earnings log + morning brief now cover lending: per protocol book (AlphaLend, Navi, Current, Suilend, Scallop) net, APR, interest+rewards earned 24h vs the day before (cashflow difference; falls back to the protocol's daily estimate, marked `est.`), then peg / HF status.
+
 ## 2.7.0
 
 - Worker: LP earnings log every ~15 min (`_local/earnings-log.json`: cumulative claimed+unclaimed per open LP position + wallet totals; 3 d full, then hourly up to 35 d).
