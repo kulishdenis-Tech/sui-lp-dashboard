@@ -84,6 +84,28 @@ describe('alerts', () => {
 		expect(ev.messages[0]).toContain('Back in range')
 	})
 
+	it('stable loops alert on the peg, never on Health Factor', () => {
+		const loop = (rate: number | null, alert: string | null): OverviewRiskLite => ({
+			...row(1.13, 'loop'),
+			stableLoop: true,
+			pegRate: rate,
+			pegAlert: alert,
+		})
+		// HF 1.13 is normal for the loop: no alert while the peg is fine.
+		let ev = evaluateAlerts({ ...base, riskRows: [loop(0.999, 'ok')], prev: EMPTY_ALERT_STATE(), now: T })
+		expect(ev.messages).toEqual([])
+		ev = evaluateAlerts({ ...base, riskRows: [loop(0.95, 'warning')], prev: EMPTY_ALERT_STATE(), now: T })
+		expect(ev.messages).toHaveLength(1)
+		expect(ev.messages[0]).toContain('peg 0.9500')
+		expect(ev.messages[0]).not.toContain('Health Factor')
+		const st = commitAlertState(ev, T)
+		ev = evaluateAlerts({ ...base, riskRows: [loop(0.92, 'p0')], prev: st, now: T + 60_000 })
+		expect(ev.messages[0]).toContain('critical')
+		const st2 = commitAlertState(ev, T + 60_000)
+		ev = evaluateAlerts({ ...base, riskRows: [loop(0.999, 'ok')], prev: st2, now: T + 120_000 })
+		expect(ev.messages[0]).toContain('Peg recovered')
+	})
+
 	it('ignores null HF', () => {
 		expect(evaluateAlerts({ ...base, riskRows: [row(null)], prev: EMPTY_ALERT_STATE(), now: T }).messages).toEqual([])
 	})

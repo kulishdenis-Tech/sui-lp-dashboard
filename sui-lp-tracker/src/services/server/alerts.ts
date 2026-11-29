@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
+import { USDSUI_USDC_LIQUIDATION_RATE } from '@/pages/overviewLab/overviewRisk'
 import type { OverviewRiskLite } from '@/services/server/overviewTypes'
 import type { OpenPosition } from '@/types'
 
@@ -88,8 +89,37 @@ export function evaluateAlerts(input: {
 	const sentKeys: string[] = []
 	const prevActive = input.prev.active
 
-	// Health Factor
+	// Stable loops (USDSUI/USDC multiply) run at a structurally low HF by design:
+	// their risk is the USDSUI/USDC peg, so they alert on the peg, never on Health Factor.
 	for (const r of input.riskRows) {
+		if (!r.stableLoop) continue
+		const key = `peg:${r.id}`
+		const was = prevActive[key]
+		const rate = r.pegRate
+		const level = r.pegAlert === 'p0' ? 'crit' : r.pegAlert === 'warning' ? 'warn' : null
+		if (level && rate != null) {
+			const escalated = was?.level === 'warn' && level === 'crit'
+			const repeatMs = level === 'crit' ? cfg.critRepeatMs : cfg.warnRepeatMs
+			const due = !was || was.lastSent === 0 || escalated || now - was.lastSent >= repeatMs
+			active[key] = { since: was?.since ?? now, lastSent: due ? (was?.lastSent ?? 0) : was!.lastSent, level, label: rowLabel(r) }
+			if (due) {
+				const cushion = ((rate - USDSUI_USDC_LIQUIDATION_RATE) / rate) * 100
+				messages.push(
+					`${level === 'crit' ? '🚨' : '⚠️'} <b>USDSUI/USDC peg ${rate.toFixed(4)}</b> (${level === 'crit' ? 'critical' : 'warning'})\n` +
+						`${esc(rowLabel(r))} · ${esc(r.walletLabel)}\nLiquidation at ${USDSUI_USDC_LIQUIDATION_RATE}, cushion ${cushion.toFixed(1)}%`,
+				)
+				sentKeys.push(key)
+			}
+		} else if (r.pegAlert === 'ok' && was && was.lastSent > 0) {
+			messages.push(`✅ <b>Peg recovered</b> ${rate != null ? rate.toFixed(4) : ''}\n${esc(rowLabel(r))}`)
+		} else if (was && r.pegAlert !== 'ok') {
+			active[key] = was // peg unknown this cycle: keep state, say nothing
+		}
+	}
+
+	// Health Factor (non-stable-loop rows only)
+	for (const r of input.riskRows) {
+		if (r.stableLoop) continue
 		const hf = r.healthFactor
 		const key = `hf:${r.id}`
 		const was = prevActive[key]
