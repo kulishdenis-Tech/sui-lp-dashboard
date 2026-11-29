@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.18
+
+- Real code-splitting: protocol SDKs load via `appStoreLoaders` dynamic `import()`; empty lending snaps + LP source ids stay out of the start graph; `manualChunks` keeps named SDK chunks and drops the mega-`vendor` basket; `/home` tabs lazy-mount.
+- Suilend §8.1: $1 dust floor (matches UI); USD miss with matching book → `INCONCLUSIVE price_drift` (no false PASS from live re-snap); harness captures `suilendAssets`.
+- Harness: soft per-wallet closed budget (~85% of timeout) → honest `incomplete` / truncated instead of hard TIMEOUT when possible.
+- Mobile LP: label + note that LP Value excludes vaults (Overview may be higher).
+
 ## 2.5.17
 
 - Cetus closed without withdraw/exit value: PnL/ROI = NaN + `partial` (not −100%); closed enricher no longer coerces NaN→0.

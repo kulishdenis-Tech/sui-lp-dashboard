@@ -71,6 +71,9 @@ export function LpSummaryStrip({ positions, protocolFilter }: Props) {
 
 	return (
 		<div className="mb-4 grid grid-cols-2 items-stretch gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-7">
+			<p className="col-span-2 mb-0 text-xs leading-snug text-slate-500 sm:hidden" role="note">
+				Vaults are counted separately (Overview LP value may be higher).
+			</p>
 			<SummaryMetricCard
 				label={`LP Value (${EXCL_VAULTS_HINT})`}
 				tip={TOTAL_VALUE_TOOLTIP}

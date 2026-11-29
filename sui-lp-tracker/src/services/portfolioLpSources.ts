@@ -30,21 +30,11 @@ const LP_SOURCE_CONCURRENCY = (() => {
 	return Number.isFinite(n) && n >= 1 && n <= 12 ? n : 6
 })()
 
-export const PORTFOLIO_LP_SOURCE_IDS = [
-	'momentum',
-	'bluefin',
-	'cetus-clmm',
-	'cetus-dlmm',
-	'cetus-vaults',
-	'haedal-vaults',
-	'haedal-lending-vaults',
-	'current-multiply',
-	'turbos',
-	'aftermath',
-	'unsupported',
-] as const
-
-export type PortfolioLpSourceId = (typeof PORTFOLIO_LP_SOURCE_IDS)[number]
+import {
+	PORTFOLIO_LP_SOURCE_IDS,
+	type PortfolioLpSourceId,
+} from '@/services/portfolioLpSourceIds'
+export { PORTFOLIO_LP_SOURCE_IDS, type PortfolioLpSourceId }
 
 /** Client-side protocol buckets that map onto registry ids (cetus aggregates CLMM+DLMM+vaults). */
 export const CLIENT_LP_PROTOCOL_IDS = [

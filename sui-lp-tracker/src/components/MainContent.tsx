@@ -1,12 +1,19 @@
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
 import { useAppStore, type AppTab } from '@/store/appStore'
 import { SummaryCards } from '@/components/dashboard/SummaryCards'
-import { BalanceDashboard } from '@/components/balance/BalanceDashboard'
-import { LpModule } from '@/components/positions/LpModule'
-import { LendingModule } from '@/components/lending/LendingModule'
 import { PageShell } from '@/components/ui/PageShell'
+
+const BalanceDashboard = lazy(() =>
+	import('@/components/balance/BalanceDashboard').then((m) => ({ default: m.BalanceDashboard })),
+)
+const LpModule = lazy(() =>
+	import('@/components/positions/LpModule').then((m) => ({ default: m.LpModule })),
+)
+const LendingModule = lazy(() =>
+	import('@/components/lending/LendingModule').then((m) => ({ default: m.LendingModule })),
+)
 
 export function MainContent() {
 	const { isConnected } = useWalletAuth()
@@ -53,7 +60,7 @@ function ConnectedMain({ tab, lastLoadError }: ConnectedMainProps) {
 			aria-hidden={tab !== id}
 			className="min-w-0"
 		>
-			{node}
+			{tab === id ? <Suspense fallback={null}>{node}</Suspense> : null}
 		</div>
 	)
 
