@@ -4,6 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
 	buildPortfolioState,
+	portfolioStateSkipReason,
 	readPortfolioStateCache,
 	writePortfolioStateCache,
 } from '@/services/server/portfolioStateServer'
@@ -50,6 +51,13 @@ describe('server portfolio state', () => {
 		expect(st.id).toBe(W)
 		expect(st.lendingSnapshot?.netValueUSD).toBe(50)
 		expect(st.netWorth).not.toBeNull()
+	})
+
+	it('seeds from an incomplete load only when allowed, flagged incomplete', () => {
+		const st = buildPortfolioState(W, { full: full({ incomplete: true }), positions: [] }, 1, true)
+		expect(st?.lpInventoryIncomplete).toBe(true)
+		expect(portfolioStateSkipReason(full({ incomplete: true }))).toBe('incomplete')
+		expect(portfolioStateSkipReason(full({}))).toBeNull()
 	})
 
 	it('refuses incomplete loads (never overwrite good state with partial)', () => {
