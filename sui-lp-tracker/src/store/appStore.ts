@@ -58,6 +58,10 @@ import {
 	fetchClosedFromAdapters,
 	getClosedPositions,
 } from '@/store/appStoreLoaders'
+import {
+	loadPortfolioState,
+	savePortfolioState,
+} from '@/store/portfolioStateCache'
 import { classifyAllBalances, sumVisibleWalletUSD } from '@/services/tokenClassifier'
 import { TURBOS_ENRICH_CONCURRENCY } from '@/utils/constants'
 import { mapPool } from '@/utils/concurrency'
@@ -1307,3 +1311,75 @@ export const useAppStore = create<AppState>((set, get) => ({
 		}
 	},
 }))
+
+/**
+ * Instant open: paint the last saved portfolio state for this wallet before the
+ * network answers. Only applies to an empty store; loadAll() then sees
+ * `_openPositionsAddress === address` and revalidates while keeping rows on screen.
+ */
+export async function hydratePortfolioFromCache(address: string): Promise<boolean> {
+	const st = useAppStore.getState()
+	const hasData =
+		st.openPositions.length > 0 || st.tokenBalances.length > 0 || st.netWorth != null
+	if (hasData || _openPositionsAddress === address) return false
+	const snap = await loadPortfolioState(address)
+	if (!snap) return false
+	// A load may have started / filled the store while IDB was reading.
+	const cur = useAppStore.getState()
+	if (cur.openPositions.length > 0 || cur.tokenBalances.length > 0 || cur.netWorth != null) {
+		return false
+	}
+	if (_openPositionsAddress != null && _openPositionsAddress !== address) return false
+	_openPositionsAddress = address
+	useAppStore.setState({
+		tokenBalances: snap.tokenBalances,
+		balancesLastUpdated: snap.balancesLastUpdated,
+		walletBalancesStatus: 'stale' as WalletBalancesStatus,
+		openPositions: snap.openPositions,
+		positionsLastUpdated: snap.positionsLastUpdated,
+		lendingSnapshot: snap.lendingSnapshot,
+		naviSnapshot: snap.naviSnapshot,
+		currentSnapshot: snap.currentSnapshot,
+		suilendSnapshot: snap.suilendSnapshot,
+		scallopSnapshot: snap.scallopSnapshot,
+		lendingLastUpdated: snap.lendingLastUpdated,
+		netWorth: snap.netWorth,
+		lpInventoryIncomplete: snap.lpInventoryIncomplete,
+		lpInventoryIncompleteReason: snap.lpInventoryIncompleteReason,
+	})
+	return true
+}
+
+let _persistTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Save the settled state (debounced) so the next open can paint it instantly. */
+function startPortfolioStatePersistence(): void {
+	if (typeof window === 'undefined') return
+	useAppStore.subscribe((st) => {
+		if (st.isLoadingPositions || st.isLoadingLending || st.isLoadingBalances) return
+		if (!_openPositionsAddress || st.positionsLastUpdated == null || st.netWorth == null) return
+		if (_persistTimer != null) clearTimeout(_persistTimer)
+		_persistTimer = setTimeout(() => {
+			_persistTimer = null
+			const s = useAppStore.getState()
+			if (s.isLoadingPositions || s.isLoadingLending || s.isLoadingBalances) return
+			if (!_openPositionsAddress || s.netWorth == null) return
+			void savePortfolioState(_openPositionsAddress, {
+				tokenBalances: s.tokenBalances,
+				balancesLastUpdated: s.balancesLastUpdated,
+				openPositions: s.openPositions,
+				positionsLastUpdated: s.positionsLastUpdated,
+				lendingSnapshot: s.lendingSnapshot,
+				naviSnapshot: s.naviSnapshot,
+				currentSnapshot: s.currentSnapshot,
+				suilendSnapshot: s.suilendSnapshot,
+				scallopSnapshot: s.scallopSnapshot,
+				lendingLastUpdated: s.lendingLastUpdated,
+				netWorth: s.netWorth,
+				lpInventoryIncomplete: s.lpInventoryIncomplete,
+				lpInventoryIncompleteReason: s.lpInventoryIncompleteReason,
+			})
+		}, 1500)
+	})
+}
+startPortfolioStatePersistence()

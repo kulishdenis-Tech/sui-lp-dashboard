@@ -38,3 +38,10 @@ createRoot(el).render(
 		</ErrorBoundary>
 	</StrictMode>,
 )
+
+// Instant re-open: cache the app shell (see public/sw.js). Production only.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+	window.addEventListener('load', () => {
+		void navigator.serviceWorker.register('/sw.js').catch(() => {})
+	})
+}
