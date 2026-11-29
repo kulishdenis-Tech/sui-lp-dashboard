@@ -5,6 +5,9 @@ import {
 	outOfRangeForMs,
 	sampleAtOrBefore,
 	totalEarnedDelta,
+	lendingEarned,
+	totalLendingEarned,
+	type LendingBookSample,
 	type EarningsLogFile,
 	type EarningsSample,
 	type LpSamplePosition,
@@ -110,5 +113,48 @@ describe('morning brief', () => {
 		expect(text).toContain('SUI/USDC-a')
 		expect(text).toContain('out of range ↓ 6h')
 		expect(text).toContain('In range 1 of 2')
+	})
+})
+
+describe('lending earnings', () => {
+	const book = (cumulative: number | null, over: Partial<LendingBookSample> = {}): LendingBookSample => ({
+		id: 'current',
+		label: 'Current',
+		netUSD: 1200,
+		supplied: 4800,
+		borrowed: 3600,
+		hf: 1.13,
+		cumulative,
+		dailyEst: 1.9,
+		apr: 14.2,
+		...over,
+	})
+	const withLend = (ts: number, b: LendingBookSample): EarningsSample => ({ ...sample(ts, []), lending: [b] })
+
+	it('uses the cumulative cashflow difference', () => {
+		const e = lendingEarned(withLend(T0 - 24 * H, book(10)), withLend(T0, book(11.8)), 'current')
+		expect(e?.usd).toBeCloseTo(1.8)
+		expect(e?.estimated).toBe(false)
+	})
+
+	it('falls back to the daily estimate when the cashflow jumps or is missing', () => {
+		const jump = lendingEarned(withLend(T0 - 24 * H, book(10)), withLend(T0, book(400)), 'current')
+		expect(jump?.estimated).toBe(true)
+		expect(jump?.usd).toBeCloseTo(1.9)
+		const none = lendingEarned(withLend(T0 - 24 * H, book(null)), withLend(T0, book(null)), 'current')
+		expect(none?.estimated).toBe(true)
+		expect(totalLendingEarned(withLend(T0 - 24 * H, book(10)), withLend(T0, book(11.8)))?.usd).toBeCloseTo(1.8)
+	})
+
+	it('renders lending earnings in the brief', () => {
+		const list = [
+			withLend(T0 - 48 * H, book(8.2)),
+			withLend(T0 - 24 * H, book(10)),
+			withLend(T0, book(11.8)),
+		]
+		const text = buildMorningBrief({ now: T0, walletShort: 'w', list, riskRows: [] })!
+		expect(text).toContain('Lending')
+		expect(text).toContain('Earned 24h: <b>+$1.80</b>  (yesterday +$1.80')
+		expect(text).toContain('• Current  net $1,200 · APR 14.2%')
 	})
 })
