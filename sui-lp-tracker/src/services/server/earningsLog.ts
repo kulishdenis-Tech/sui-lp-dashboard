@@ -1,0 +1,169 @@
+/**
+ * Server-side LP earnings log, written by the worker every ~15 min.
+ * Per open LP position we store the cumulative earned amount (claimed + unclaimed fees/rewards, USD),
+ * so a day's income is a simple difference — independent of price moves and of claims.
+ * Also stores wallet totals so the morning brief can show "vs yesterday".
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
+import { clmmRangeFromOpenPosition } from '@/utils/tickPriceRange'
+import { totalLifetimeEarningsUsdOrNull } from '@/utils/positionDerivedMetrics'
+import type { OpenPosition } from '@/types'
+
+export const SAMPLE_EVERY_MS = 15 * 60_000
+const FULL_KEEP_MS = 3 * 24 * 3600_000
+const MAX_KEEP_MS = 35 * 24 * 3600_000
+const HOUR_MS = 3600_000
+
+export type LpBand = 'in' | 'near' | 'above' | 'below'
+
+export type LpSamplePosition = {
+	id: string
+	protocol: string
+	pair: string
+	band: LpBand
+	/** Cumulative claimed + unclaimed fees/rewards, USD. null = unknown this sample. */
+	earned: number | null
+	valueUSD: number
+	priceMin: number | null
+	priceMax: number | null
+	priceCur: number | null
+}
+
+export type EarningsSample = {
+	ts: number
+	net: number
+	walletUSD: number
+	lpUSD: number
+	lendingNetUSD: number
+	positions: LpSamplePosition[]
+}
+
+export type EarningsLogFile = {
+	version: 1
+	wallets: Record<string, EarningsSample[]>
+}
+
+export function earningsLogPath(overviewCacheFile: string): string {
+	return overviewCacheFile.replace(/overview-cache\.json$/, 'earnings-log.json')
+}
+
+export function readEarningsLog(file: string): EarningsLogFile {
+	try {
+		const p = JSON.parse(readFileSync(file, 'utf8')) as Partial<EarningsLogFile>
+		if (p?.version === 1 && p.wallets && typeof p.wallets === 'object') return p as EarningsLogFile
+	} catch {
+		/* first run */
+	}
+	return { version: 1, wallets: {} }
+}
+
+export function writeEarningsLog(file: string, log: EarningsLogFile): void {
+	if (!existsSync(path.dirname(file))) mkdirSync(path.dirname(file), { recursive: true })
+	const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+	writeFileSync(tmp, JSON.stringify(log), 'utf8')
+	renameSync(tmp, file)
+}
+
+const fin = (n: unknown): number | null => (typeof n === 'number' && Number.isFinite(n) ? n : null)
+
+export function buildEarningsSample(
+	totals: { net: number; walletUSD: number; lpUSD: number; lendingNetUSD: number },
+	positions: readonly OpenPosition[],
+	now: number,
+): EarningsSample {
+	const out: LpSamplePosition[] = []
+	for (const p of positions) {
+		const band = classifyLpBand(p)
+		if (band !== 'in' && band !== 'near' && band !== 'above' && band !== 'below') continue
+		const range = (() => {
+			try {
+				return clmmRangeFromOpenPosition(p)
+			} catch {
+				return null
+			}
+		})()
+		out.push({
+			id: p.id,
+			protocol: p.protocol,
+			pair: p.pair,
+			band,
+			earned: fin(totalLifetimeEarningsUsdOrNull(p)),
+			valueUSD: fin(p.currentValueUSD) ?? 0,
+			priceMin: fin(range?.priceMin),
+			priceMax: fin(range?.priceMax),
+			priceCur: fin(range?.priceCurrent),
+		})
+	}
+	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out }
+}
+
+/** Append a sample if the last one is older than SAMPLE_EVERY_MS; prune old history. Returns true if appended. */
+export function appendSample(log: EarningsLogFile, wallet: string, sample: EarningsSample): boolean {
+	const list = log.wallets[wallet] ?? []
+	const last = list[list.length - 1]
+	if (last && sample.ts - last.ts < SAMPLE_EVERY_MS) return false
+	list.push(sample)
+	// Keep everything for 3 days, then one sample per hour up to 35 days.
+	const kept: EarningsSample[] = []
+	let lastHour = -1
+	for (const s of list) {
+		const age = sample.ts - s.ts
+		if (age > MAX_KEEP_MS) continue
+		if (age > FULL_KEEP_MS) {
+			const h = Math.floor(s.ts / HOUR_MS)
+			if (h === lastHour) continue
+			lastHour = h
+		}
+		kept.push(s)
+	}
+	log.wallets[wallet] = kept
+	return true
+}
+
+/** Latest sample at or before `target`, no more than `maxGapMs` older. */
+export function sampleAtOrBefore(list: readonly EarningsSample[], target: number, maxGapMs = 3 * HOUR_MS): EarningsSample | null {
+	let best: EarningsSample | null = null
+	for (const s of list) {
+		if (s.ts <= target) best = s
+		else break
+	}
+	return best && target - best.ts <= maxGapMs ? best : null
+}
+
+/** Earned between two samples for one position (clamped ≥ 0; null if unknown / position is new). */
+export function earnedDelta(from: EarningsSample | null, to: EarningsSample | null, id: string): number | null {
+	if (!from || !to) return null
+	const a = from.positions.find((p) => p.id === id)?.earned
+	const b = to.positions.find((p) => p.id === id)?.earned
+	if (a == null || b == null) return null
+	return Math.max(0, b - a)
+}
+
+/** Total earned between two samples across positions known in both. */
+export function totalEarnedDelta(from: EarningsSample | null, to: EarningsSample | null): number | null {
+	if (!from || !to) return null
+	let sum = 0
+	let any = false
+	for (const p of to.positions) {
+		const d = earnedDelta(from, to, p.id)
+		if (d == null) continue
+		sum += d
+		any = true
+	}
+	return any ? sum : null
+}
+
+/** How long (ms) the position has been continuously on its current out-of-range side. */
+export function outOfRangeForMs(list: readonly EarningsSample[], id: string, now: number): number | null {
+	const cur = list[list.length - 1]?.positions.find((p) => p.id === id)
+	if (!cur || (cur.band !== 'above' && cur.band !== 'below')) return null
+	let since = list[list.length - 1]!.ts
+	for (let i = list.length - 1; i >= 0; i--) {
+		const p = list[i]!.positions.find((x) => x.id === id)
+		if (!p || p.band !== cur.band) break
+		since = list[i]!.ts
+	}
+	return now - since
+}

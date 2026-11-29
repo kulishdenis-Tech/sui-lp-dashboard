@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.0
+
+- Worker: LP earnings log every ~15 min (`_local/earnings-log.json`: cumulative claimed+unclaimed per open LP position + wallet totals; 3 d full, then hourly up to 35 d).
+- Telegram morning brief at 07:00 Europe/Kyiv (once per day): totals with delta vs yesterday, LP earned 24h (vs the day before) per position with range / state / dynamics, out-of-range positions, lending status (peg for stable loop, HF otherwise).
+
 ## 2.6.1
 
 - Alerts: stable-loop (USDSUI/USDC multiply) rows alert on the peg (warn <0.97, critical <0.93, liquidation 0.8825), never on Health Factor, which is structurally low for the loop.
