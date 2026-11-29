@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1
+
+- Alerts: stable-loop (USDSUI/USDC multiply) rows alert on the peg (warn <0.97, critical <0.93, liquidation 0.8825), never on Health Factor, which is structurally low for the loop.
+
 ## 2.6.0
 
 - Telegram alerts from the worker (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` in server `.env`): Health Factor warn/critical (+recovery, hysteresis, repeat windows), LP out-of-range / back-in-range (5 min debounce). Skips partial loads; state in `_local/alert-state.json`; sends a one-time "alerts connected" message.
