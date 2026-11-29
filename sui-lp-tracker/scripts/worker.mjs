@@ -25,6 +25,15 @@ import {
 	telegramConfigured,
 	writeAlertState,
 } from '../src/services/server/alerts.ts'
+import {
+	appendSample,
+	buildEarningsSample,
+	earningsLogPath,
+	readEarningsLog,
+	writeEarningsLog,
+} from '../src/services/server/earningsLog.ts'
+import { buildMorningBrief, kyivParts, shouldSendBrief } from '../src/services/server/morningBrief.ts'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { buildWalletOverview } from '../src/services/server/buildWalletOverview.ts'
 import { resolveWorkerAddresses } from '../src/services/server/overviewWallets.ts'
 import { OVERVIEW_MIN_CYCLE_MS } from '../src/services/server/overviewTypes.ts'
@@ -44,8 +53,37 @@ process.on('uncaughtException', (err) => {
 const cacheFile = overviewCachePath()
 const stateFile = portfolioStateCachePath()
 const alertFile = alertStatePath(cacheFile)
+const earningsFile = earningsLogPath(cacheFile)
+const briefFile = cacheFile.replace(/overview-cache\.json$/, 'brief-state.json')
 const alertCfg = alertConfigFromEnv()
 if (telegramConfigured()) console.log(`[worker] telegram alerts on (HF<${alertCfg.hfWarn} warn, <${alertCfg.hfCrit} crit, OOR>${alertCfg.oorMinutes}m)`)
+
+/** LP earnings log (every ~15 min) + 07:00 Kyiv brief. Best effort; skipped on partial loads. */
+async function runEarningsAndBrief(wallet, overview, loaded) {
+	if (!loaded || loaded.full.incomplete || overview.incomplete) return
+	try {
+		const now = Date.now()
+		const log = readEarningsLog(earningsFile)
+		const sample = buildEarningsSample(overview, loaded.positions, now)
+		if (appendSample(log, wallet, sample)) writeEarningsLog(earningsFile, log)
+		if (!telegramConfigured()) return
+		let sent = {}
+		try {
+			if (existsSync(briefFile)) sent = JSON.parse(readFileSync(briefFile, 'utf8')) ?? {}
+		} catch {
+			sent = {}
+		}
+		if (!shouldSendBrief(now, sent[wallet] ?? null)) return
+		const text = buildMorningBrief({ now, walletShort: short(wallet), list: log.wallets[wallet] ?? [], riskRows: overview.riskRows })
+		if (text && (await sendTelegram(text))) {
+			sent[wallet] = kyivParts(now).date
+			writeFileSync(briefFile, JSON.stringify(sent), 'utf8')
+			console.log(`[worker] ${short(wallet)} morning brief sent`)
+		}
+	} catch (e) {
+		console.error('[worker] earnings/brief failed:', e instanceof Error ? e.message : e)
+	}
+}
 
 /** Telegram alerts: best effort, never blocks or fails a refresh. Skipped on partial loads. */
 async function runAlerts(wallet, overview, loaded) {
@@ -115,6 +153,7 @@ async function refreshWallet(wallet, cache) {
 			}
 		}
 		await runAlerts(wallet, overview, loaded)
+		await runEarningsAndBrief(wallet, overview, loaded)
 		cache.wallets[wallet] = overview
 		cache.updatedAt = Date.now()
 		writeOverviewCache(cacheFile, cache)
