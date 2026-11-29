@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.20
+
+- Server portfolio state: the worker now also writes the full client-shaped state (balances, open LP, 5 lending books, net worth) to `_local/portfolio-state-cache.json` (incomplete loads never overwrite a good state) and serves it at `GET /api/portfolio-state?wallet=`.
+- Instant open on a fresh device: when IndexedDB has no saved state, the client paints the server state first (4 s timeout, never blocks), then `loadAll` revalidates.
+
 ## 2.5.19
 
 - Instant open: last settled portfolio state (balances, open LP, lending, net worth) is saved to IndexedDB (`portfolioStateCache`) and painted immediately on the next open with its original "updated X ago" timestamps; `loadAll` then revalidates in the background.

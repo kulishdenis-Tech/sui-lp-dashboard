@@ -1,5 +1,8 @@
 import { normalizeSuiAddress } from '@mysten/sui/utils'
-import { loadPortfolioSnapshotDetailed } from '@/services/server/loadPortfolioSnapshot'
+import {
+	loadPortfolioSnapshotDetailed,
+	type PortfolioSnapshotResult,
+} from '@/services/server/loadPortfolioSnapshot'
 import { mergePartialOverview } from '@/services/server/overviewCache'
 import { installPriceCacheDisk } from '@/services/server/priceCacheDisk'
 import {
@@ -80,6 +83,8 @@ export async function buildWalletOverview(
 	rawAddress: string,
 	previous?: WalletOverview | null,
 	now = Date.now(),
+	/** Receives the raw load (+ Bluefin-hydrated positions) so the worker can persist full state without a 2nd RPC pass. */
+	onLoaded?: (loaded: { full: PortfolioSnapshotResult; positions: OpenPosition[] }) => void,
 ): Promise<WalletOverview> {
 	const wallet = normalizeSuiAddress(rawAddress).toLowerCase()
 	const full = await loadPortfolioSnapshotDetailed(wallet)
@@ -107,6 +112,12 @@ export async function buildWalletOverview(
 		}
 	} catch {
 		partial.push('bluefin-unclaimed')
+	}
+
+	try {
+		onLoaded?.({ full, positions })
+	} catch {
+		/* state persistence must never break the overview */
 	}
 
 	const snap = full.snapshot

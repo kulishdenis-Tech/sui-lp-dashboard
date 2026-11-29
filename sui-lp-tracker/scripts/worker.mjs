@@ -8,6 +8,12 @@ import {
 	readOverviewCache,
 	writeOverviewCache,
 } from '../src/services/server/overviewCache.ts'
+import {
+	portfolioStateCachePath,
+	readPortfolioStateCache,
+	writePortfolioStateCache,
+	buildPortfolioState,
+} from '../src/services/server/portfolioStateServer.ts'
 import { buildWalletOverview } from '../src/services/server/buildWalletOverview.ts'
 import { resolveWorkerAddresses } from '../src/services/server/overviewWallets.ts'
 import { OVERVIEW_MIN_CYCLE_MS } from '../src/services/server/overviewTypes.ts'
@@ -25,6 +31,7 @@ process.on('uncaughtException', (err) => {
 
 
 const cacheFile = overviewCachePath()
+const stateFile = portfolioStateCachePath()
 const minCycleMs = Math.max(
 	OVERVIEW_MIN_CYCLE_MS,
 	Number(process.env.WORKER_INTERVAL_MS) || 90_000,
@@ -51,7 +58,24 @@ async function refreshWallet(wallet, cache) {
 	inFlight.add(wallet)
 	try {
 		const previous = cache.wallets[wallet] ?? null
-		const overview = await buildWalletOverview(wallet, previous)
+		let loaded = null
+		const overview = await buildWalletOverview(wallet, previous, Date.now(), (l) => {
+			loaded = l
+		})
+		if (loaded) {
+			// Full-state persistence is best effort: it must never block the overview update.
+			try {
+				const state = buildPortfolioState(wallet, loaded)
+				if (state) {
+					const stateCache = readPortfolioStateCache(stateFile)
+					stateCache.wallets[wallet] = state
+					stateCache.updatedAt = Date.now()
+					writePortfolioStateCache(stateFile, stateCache)
+				}
+			} catch (e) {
+				console.error('[worker] portfolio-state write failed:', e instanceof Error ? e.message : e)
+			}
+		}
 		cache.wallets[wallet] = overview
 		cache.updatedAt = Date.now()
 		writeOverviewCache(cacheFile, cache)
