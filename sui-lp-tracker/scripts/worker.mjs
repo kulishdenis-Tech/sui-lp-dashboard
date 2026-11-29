@@ -15,6 +15,16 @@ import {
 	writePortfolioStateCache,
 	buildPortfolioState,
 } from '../src/services/server/portfolioStateServer.ts'
+import {
+	alertConfigFromEnv,
+	alertStatePath,
+	commitAlertState,
+	evaluateAlerts,
+	readAlertState,
+	sendTelegram,
+	telegramConfigured,
+	writeAlertState,
+} from '../src/services/server/alerts.ts'
 import { buildWalletOverview } from '../src/services/server/buildWalletOverview.ts'
 import { resolveWorkerAddresses } from '../src/services/server/overviewWallets.ts'
 import { OVERVIEW_MIN_CYCLE_MS } from '../src/services/server/overviewTypes.ts'
@@ -33,6 +43,30 @@ process.on('uncaughtException', (err) => {
 
 const cacheFile = overviewCachePath()
 const stateFile = portfolioStateCachePath()
+const alertFile = alertStatePath(cacheFile)
+const alertCfg = alertConfigFromEnv()
+if (telegramConfigured()) console.log(`[worker] telegram alerts on (HF<${alertCfg.hfWarn} warn, <${alertCfg.hfCrit} crit, OOR>${alertCfg.oorMinutes}m)`)
+
+/** Telegram alerts: best effort, never blocks or fails a refresh. Skipped on partial loads. */
+async function runAlerts(wallet, overview, loaded) {
+	if (!telegramConfigured() || !loaded || loaded.full.incomplete || overview.incomplete) return
+	try {
+		const now = Date.now()
+		let state = readAlertState(alertFile)
+		if (!state.introSentAt) {
+			const ok = await sendTelegram('✅ <b>SuiLP alerts connected</b>\nHealth Factor and LP out-of-range alerts are on.')
+			if (ok) state = { ...state, introSentAt: now }
+		}
+		const ev = evaluateAlerts({ walletShort: short(wallet), riskRows: overview.riskRows, positions: loaded.positions, prev: state, now, cfg: alertCfg })
+		let delivered = true
+		for (const m of ev.messages) delivered = (await sendTelegram(m)) && delivered
+		// Persist only when everything went out (or nothing to send); otherwise retry next cycle.
+		if (delivered) writeAlertState(alertFile, commitAlertState(ev, now))
+		else if (state.introSentAt !== readAlertState(alertFile).introSentAt) writeAlertState(alertFile, state)
+	} catch (e) {
+		console.error('[worker] alerts failed:', e instanceof Error ? e.message : e)
+	}
+}
 const minCycleMs = Math.max(
 	OVERVIEW_MIN_CYCLE_MS,
 	Number(process.env.WORKER_INTERVAL_MS) || 90_000,
@@ -80,6 +114,7 @@ async function refreshWallet(wallet, cache) {
 				console.error('[worker] portfolio-state write failed:', e instanceof Error ? e.message : e)
 			}
 		}
+		await runAlerts(wallet, overview, loaded)
 		cache.wallets[wallet] = overview
 		cache.updatedAt = Date.now()
 		writeOverviewCache(cacheFile, cache)
