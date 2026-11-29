@@ -49,7 +49,7 @@ export function readPortfolioStateCache(file: string): PortfolioStateCacheFile {
 export function writePortfolioStateCache(file: string, cache: PortfolioStateCacheFile): void {
 	if (!existsSync(path.dirname(file))) mkdirSync(path.dirname(file), { recursive: true })
 	const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-	writeFileSync(tmp, JSON.stringify(cache), 'utf8')
+	writeFileSync(tmp, JSON.stringify(cache, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)), 'utf8')
 	renameSync(tmp, file)
 }
 
