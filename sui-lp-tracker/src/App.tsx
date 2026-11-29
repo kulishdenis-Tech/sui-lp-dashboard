@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useIsMobile } from '@/mobile/useIsMobile'
+import { scheduleIdlePrefetch } from '@/utils/idlePrefetch'
 
 const lz = <T extends Record<string, React.ComponentType>>(load: () => Promise<T>, name: keyof T) =>
 	lazy(() => load().then((m) => ({ default: m[name] as React.ComponentType })))
@@ -18,6 +19,9 @@ const MobileApp = lz(() => import('@/mobile/MobileApp'), 'MobileApp')
 
 function App() {
 	const isMobile = useIsMobile()
+	useEffect(() => {
+		if (import.meta.env.PROD) scheduleIdlePrefetch(isMobile)
+	}, [isMobile])
 	if (isMobile) {
 		return (
 			<Suspense fallback={null}>

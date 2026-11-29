@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.21
+
+- Idle prefetch: after the first screen, tab/route chunks (Balance, LP, Lending, Activity, Position detail) load in idle time (production only; skipped on Save-Data / 2g) so tab switches are instant and the Service Worker caches them for the next open.
+
 ## 2.5.20
 
 - Server portfolio state: the worker now also writes the full client-shaped state (balances, open LP, 5 lending books, net worth) to `_local/portfolio-state-cache.json` (incomplete loads never overwrite a good state) and serves it at `GET /api/portfolio-state?wallet=`.
