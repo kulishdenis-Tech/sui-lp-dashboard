@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.0
+
+- Telegram LP range events: "🔴 LP out of range ↓/↑" and "🟢 LP back in range" with pair, position value in USD, range, price (and % beyond the range), the real transition time (Kyiv) and how long the previous state lasted. 5 min debounce (`ALERT_OOR_MINUTES`) against flapping; the first run seeds silently; a position that disappears (closed / emptied) is reported once as "🏁 LP closed". Replaces the earlier out-of-range alert.
+
 ## 2.8.0
 
 - Morning brief now opens with the overall picture: **Earned 24h** (vs previous day) split into LP fees / LP rewards / Vault rewards / Lending net, then **Unclaimed now** (rewards by LP / Vault / Lending, LP fees) with the change vs yesterday; then balances, LP and lending details.
