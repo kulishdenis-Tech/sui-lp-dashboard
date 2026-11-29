@@ -38,7 +38,7 @@ export type PortfolioStateSnapshot = {
 
 const mem = new Map<string, PortfolioStateSnapshot>()
 
-function useMemory(): boolean {
+function memoryMode(): boolean {
 	if ((globalThis as { __SUI_LP_MEMORY_IDB__?: boolean }).__SUI_LP_MEMORY_IDB__) return true
 	return typeof indexedDB === 'undefined'
 }
@@ -93,7 +93,7 @@ export async function savePortfolioState(
 		savedAt: Date.now(),
 	}
 	try {
-		if (useMemory()) {
+		if (memoryMode()) {
 			mem.set(row.id, row)
 			return
 		}
@@ -108,7 +108,7 @@ export async function loadPortfolioState(wallet: string): Promise<PortfolioState
 	const id = portfolioStateKey(wallet)
 	try {
 		let row: PortfolioStateSnapshot | undefined
-		if (useMemory()) row = mem.get(id)
+		if (memoryMode()) row = mem.get(id)
 		else {
 			const db = await openDb()
 			row = (await req(db.transaction(STORE, 'readonly').objectStore(STORE).get(id))) as
