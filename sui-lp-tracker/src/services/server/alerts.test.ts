@@ -57,32 +57,70 @@ describe('alerts', () => {
 		expect(again.messages).toHaveLength(1)
 	})
 
-	it('alerts once when LP stays out of range past the debounce, then reports return', () => {
-		const oor = {
-			id: 'p1',
+	const lpPos = (id: string, tick: number): OpenPosition =>
+		({
+			id,
 			protocol: 'cetus',
 			pair: 'SUI/USDC',
+			tokenA: 'SUI',
+			tokenB: 'USDC',
 			tokenADecimals: 9,
 			tokenBDecimals: 6,
-			status: 'out_of_range',
+			status: 'in_range',
 			liquidity: '1000',
 			tickLower: 70200,
 			tickUpper: 70500,
-			currentTick: 71000,
+			currentTick: tick,
 			currentSqrtPrice: '0',
-		} as unknown as OpenPosition
-		const input = { ...base, riskRows: [], positions: [oor] }
-		let ev = evaluateAlerts({ ...input, prev: EMPTY_ALERT_STATE(), now: T })
-		expect(ev.messages).toEqual([]) // debounce
-		const st0 = ev.state
-		ev = evaluateAlerts({ ...input, prev: st0, now: T + 6 * 60_000 })
-		expect(ev.messages).toHaveLength(1)
-		expect(ev.messages[0]).toContain('Out of range')
-		const st1 = commitAlertState(ev, T + 6 * 60_000)
-		ev = evaluateAlerts({ ...input, prev: st1, now: T + 12 * 60_000 })
+			currentValueUSD: 1240.4,
+		}) as unknown as OpenPosition
+	const IN = 70300
+	const OUT = 71000
+
+	it('LP range: seeds silently, debounces, then reports exit and return with real transition times', () => {
+		const run = (prev: ReturnType<typeof evaluateAlerts>['state'], tick: number, now: number) =>
+			evaluateAlerts({ ...base, riskRows: [], positions: [lpPos('p1', tick)], prev, now })
+		let ev = run(EMPTY_ALERT_STATE(), OUT, T) // first run, already out of range: no flood
 		expect(ev.messages).toEqual([])
-		ev = evaluateAlerts({ ...base, riskRows: [], positions: [], prev: st1, now: T + 18 * 60_000 })
-		expect(ev.messages[0]).toContain('Back in range')
+		ev = run(ev.state, IN, T + 10 * 60_000) // back in: first sighting, debounce
+		expect(ev.messages).toEqual([])
+		ev = run(ev.state, IN, T + 16 * 60_000) // 6 min later: confirmed
+		expect(ev.messages).toHaveLength(1)
+		expect(ev.messages[0]).toContain('LP back in range')
+		expect(ev.messages[0]).toContain('SUI/USDC')
+		expect(ev.messages[0]).toContain('$1,240')
+		expect(ev.messages[0]).toContain('Entered')
+		expect(ev.messages[0]).toContain('was out 10m') // from seed (T) to real transition (T+10m)
+		ev = run(ev.state, IN, T + 20 * 60_000)
+		expect(ev.messages).toEqual([]) // no repeat
+		ev = run(ev.state, OUT, T + 30 * 60_000) // exit seen, debounce
+		expect(ev.messages).toEqual([])
+		ev = run(ev.state, OUT, T + 36 * 60_000)
+		expect(ev.messages).toHaveLength(1)
+		expect(ev.messages[0]).toContain('LP out of range')
+		expect(ev.messages[0]).toContain('Exited')
+		expect(ev.messages[0]).toContain('was in range 20m')
+	})
+
+	it('LP range: a blip shorter than the debounce is ignored', () => {
+		const run = (prev: ReturnType<typeof evaluateAlerts>['state'], tick: number, now: number) =>
+			evaluateAlerts({ ...base, riskRows: [], positions: [lpPos('p1', tick)], prev, now })
+		let ev = run(EMPTY_ALERT_STATE(), IN, T)
+		ev = run(ev.state, OUT, T + 60_000)
+		ev = run(ev.state, IN, T + 2 * 60_000)
+		ev = run(ev.state, IN, T + 10 * 60_000)
+		expect(ev.messages).toEqual([])
+	})
+
+	it('LP range: reports a position that disappeared after the debounce, once', () => {
+		let ev = evaluateAlerts({ ...base, riskRows: [], positions: [lpPos('p1', IN)], prev: EMPTY_ALERT_STATE(), now: T })
+		ev = evaluateAlerts({ ...base, riskRows: [], positions: [], prev: ev.state, now: T + 60_000 })
+		expect(ev.messages).toEqual([])
+		ev = evaluateAlerts({ ...base, riskRows: [], positions: [], prev: ev.state, now: T + 7 * 60_000 })
+		expect(ev.messages).toHaveLength(1)
+		expect(ev.messages[0]).toContain('LP closed')
+		ev = evaluateAlerts({ ...base, riskRows: [], positions: [], prev: ev.state, now: T + 12 * 60_000 })
+		expect(ev.messages).toEqual([])
 	})
 
 	it('stable loops alert on the peg, never on Health Factor', () => {

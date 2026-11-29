@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
+import { clmmRangeFromOpenPosition } from '@/utils/tickPriceRange'
 import { USDSUI_USDC_LIQUIDATION_RATE } from '@/pages/overviewLab/overviewRisk'
 import type { OverviewRiskLite } from '@/services/server/overviewTypes'
 import type { OpenPosition, TokenBalance } from '@/types'
@@ -57,11 +58,27 @@ export type AlertState = {
 	introSentAt: number
 	/** key: `hf:<rowId>` | `oor:<positionId>` */
 	active: Record<string, ActiveAlert>
+	/** LP range state per position id (added 2.9.0; undefined = first run, seed silently). */
+	lp?: Record<string, LpRangeEntry>
 	/** Price-move cooldowns: `${coinType}|5m|up` → last sent ms. */
 	price?: Record<string, number>
 }
 
 export const EMPTY_ALERT_STATE = (): AlertState => ({ version: 1, introSentAt: 0, active: {} })
+
+export type LpBand3 = 'in' | 'above' | 'below'
+
+export type LpRangeEntry = {
+	/** Last confirmed band (after debounce). */
+	band: LpBand3
+	/** When this band began (ms, real transition time). */
+	since: number
+	/** Candidate new band seen but not yet confirmed. */
+	pending?: { band: LpBand3; since: number }
+	label: string
+	valueUSD: number
+	missingSince?: number
+}
 
 export type AlertEvaluation = {
 	messages: string[]
@@ -75,6 +92,47 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 function rowLabel(r: OverviewRiskLite): string {
 	return [r.protocolLabel, r.positionLabel].filter(Boolean).join(' · ')
+}
+
+export function kyivHM(ms: number): string {
+	return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', day: '2-digit', month: '2-digit' }).format(new Date(ms)).replace(',', '')
+}
+
+function durText(ms: number): string {
+	const m = Math.max(0, Math.round(ms / 60_000))
+	if (m < 60) return `${m}m`
+	const h = Math.floor(m / 60)
+	return h < 24 ? `${h}h${m % 60 ? ` ${m % 60}m` : ''}` : `${Math.floor(h / 24)}d ${h % 24}h`
+}
+
+function px(n: number | null): string {
+	if (n == null || !Number.isFinite(n)) return '?'
+	return n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(2) : n.toFixed(4)
+}
+
+type RangeSnap = { valueUSD: number; min: number | null; max: number | null; cur: number | null }
+
+function rangeSnapshot(p: OpenPosition): RangeSnap {
+	const r = (() => {
+		try {
+			return clmmRangeFromOpenPosition(p)
+		} catch {
+			return null
+		}
+	})()
+	const f = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : null)
+	return { valueUSD: f(p.currentValueUSD) ?? 0, min: f(r?.priceMin), max: f(r?.priceMax), cur: f(r?.priceCurrent) }
+}
+
+function rangeMessage(p: OpenPosition, s: RangeSnap, band: LpBand3, at: number, prevMs: number): string {
+	const head = `${esc(posLabel(p))} · $${Math.round(s.valueUSD).toLocaleString('en-US')}`
+	const range = `Range ${px(s.min)}–${px(s.max)} · price ${px(s.cur)}`
+	if (band === 'in') {
+		return `🟢 <b>LP back in range</b>\n${head}\n${range}\nEntered ${kyivHM(at)} (Kyiv) · was out ${durText(prevMs)}`
+	}
+	const edge = band === 'below' ? s.min : s.max
+	const dist = edge != null && s.cur != null && edge > 0 ? ` (${(((s.cur - edge) / edge) * 100).toFixed(1)}% ${band === 'below' ? 'below' : 'above'} range)` : ''
+	return `🔴 <b>LP out of range ${band === 'below' ? '↓' : '↑'}</b>\n${head}\nRange ${px(s.min)}–${px(s.max)} · price ${px(s.cur)}${dist}\nExited ${kyivHM(at)} (Kyiv) · was in range ${durText(prevMs)}`
 }
 
 function posLabel(p: OpenPosition): string {
@@ -154,28 +212,58 @@ export function evaluateAlerts(input: {
 		}
 	}
 
-	// LP range
-	const live = new Set<string>()
+	// LP range transitions (in <-> out). Old `oor:` keys are dropped silently.
+	const lp: Record<string, LpRangeEntry> = { ...(input.prev.lp ?? {}) }
+	const seeded = input.prev.lp != null // first run seeds silently: no flood for the current picture
+	const debounceMs = cfg.oorMinutes * 60_000
+	const seen = new Set<string>()
 	for (const p of input.positions) {
-		const band = classifyLpBand(p)
-		if (band !== 'above' && band !== 'below') continue
-		const key = `oor:${p.id}`
-		live.add(key)
-		const was = prevActive[key]
-		const since = was?.since ?? now
-		const entry: ActiveAlert = { since, lastSent: was?.lastSent ?? 0, label: posLabel(p) }
-		active[key] = entry
-		if (entry.lastSent === 0 && now - since >= cfg.oorMinutes * 60_000) {
-			messages.push(`📉 <b>Out of range (${band === 'above' ? 'above' : 'below'})</b>\n${esc(posLabel(p))} · ${input.walletShort}`)
-			sentKeys.push(key)
+		const raw = classifyLpBand(p)
+		if (raw !== 'in' && raw !== 'near' && raw !== 'above' && raw !== 'below') continue
+		const band: LpBand3 = raw === 'in' || raw === 'near' ? 'in' : raw
+		seen.add(p.id)
+		const snap = rangeSnapshot(p)
+		const was = lp[p.id]
+		if (!was) {
+			lp[p.id] = { band, since: now, label: posLabel(p), valueUSD: snap.valueUSD }
+			continue
+		}
+		const entry: LpRangeEntry = { ...was, label: posLabel(p), valueUSD: snap.valueUSD, missingSince: undefined }
+		if (band === was.band) {
+			entry.pending = undefined
+		} else if ((band === 'in') !== (was.band === 'in')) {
+			if (entry.pending?.band === band) {
+				if (now - entry.pending.since >= debounceMs) {
+					const at = entry.pending.since
+					if (seeded) messages.push(rangeMessage(p, snap, band, at, at - was.since))
+					entry.band = band
+					entry.since = at
+					entry.pending = undefined
+				}
+			} else {
+				entry.pending = { band, since: now }
+			}
+		} else {
+			// above <-> below without touching the range: just follow the side.
+			entry.band = band
+			entry.pending = undefined
+		}
+		lp[p.id] = entry
+	}
+	// Positions that vanished (closed / withdrawn / emptied) for longer than the debounce.
+	for (const [id, e] of Object.entries(lp)) {
+		if (seen.has(id)) continue
+		const missingSince = e.missingSince ?? now
+		if (now - missingSince >= debounceMs) {
+			if (seeded) messages.push(`🏁 <b>LP closed / emptied</b>\n${esc(e.label)} · last $${Math.round(e.valueUSD).toLocaleString('en-US')}\nGone at ${kyivHM(missingSince)} (Kyiv) · ${input.walletShort}`)
+			delete lp[id]
+		} else {
+			lp[id] = { ...e, missingSince }
 		}
 	}
-	for (const [key, was] of Object.entries(prevActive)) {
-		if (!key.startsWith('oor:') || live.has(key)) continue
-		if (was.lastSent > 0) messages.push(`🟢 <b>Back in range / closed</b>\n${esc(was.label)} · ${input.walletShort}`)
-	}
+	for (const k of Object.keys(active)) if (k.startsWith('oor:')) delete active[k]
 
-	return { messages, state: { ...input.prev, active }, sentKeys }
+	return { messages, state: { ...input.prev, active, lp }, sentKeys }
 }
 
 /** Mark delivered keys as sent. */
@@ -193,7 +281,7 @@ export function readAlertState(file: string): AlertState {
 	try {
 		const p = JSON.parse(readFileSync(file, 'utf8')) as Partial<AlertState>
 		if (p?.version === 1 && p.active && typeof p.active === 'object') {
-			return { version: 1, introSentAt: Number(p.introSentAt) || 0, active: p.active as AlertState['active'], price: (p.price && typeof p.price === 'object' ? p.price : {}) as Record<string, number> }
+			return { version: 1, introSentAt: Number(p.introSentAt) || 0, active: p.active as AlertState['active'], lp: p.lp && typeof p.lp === 'object' ? (p.lp as Record<string, LpRangeEntry>) : undefined, price: (p.price && typeof p.price === 'object' ? p.price : {}) as Record<string, number> }
 		}
 	} catch {
 		/* first run */
