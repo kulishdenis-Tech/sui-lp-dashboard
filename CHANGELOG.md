@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.0
+
+- Telegram alerts from the worker (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` in server `.env`): Health Factor warn/critical (+recovery, hysteresis, repeat windows), LP out-of-range / back-in-range (5 min debounce). Skips partial loads; state in `_local/alert-state.json`; sends a one-time "alerts connected" message.
+
 ## 2.5.23
 
 - Fix worker `portfolio-state write failed: Do not know how to serialize a BigInt` (token `rawBalance`): serialize as string, client revives to BigInt.
