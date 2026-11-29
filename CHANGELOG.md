@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.23
+
+- Fix worker `portfolio-state write failed: Do not know how to serialize a BigInt` (token `rawBalance`): serialize as string, client revives to BigInt.
+
 ## 2.5.22
 
 - Worker: seed `portfolio-state-cache.json` from a partial load when no saved state exists (flagged incomplete) and log why a state write is skipped; fixes `/api/portfolio-state` 404.

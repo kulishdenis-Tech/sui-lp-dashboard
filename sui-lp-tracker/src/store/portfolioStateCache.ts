@@ -140,6 +140,14 @@ export async function fetchServerPortfolioState(
 		if (!row || row.schema !== PORTFOLIO_STATE_SCHEMA) return null
 		if (!Array.isArray(row.openPositions) || !Array.isArray(row.tokenBalances)) return null
 		if (Date.now() - row.savedAt > PORTFOLIO_STATE_MAX_AGE_MS) return null
+		// JSON can't carry bigint: the server writes rawBalance as a decimal string.
+		row.tokenBalances = row.tokenBalances.map((t) => {
+			try {
+				return { ...t, rawBalance: BigInt(t.rawBalance as unknown as string | number | bigint) }
+			} catch {
+				return { ...t, rawBalance: 0n }
+			}
+		})
 		return row
 	} catch {
 		return null

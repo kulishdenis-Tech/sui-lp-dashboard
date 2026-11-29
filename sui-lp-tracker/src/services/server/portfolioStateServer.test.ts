@@ -72,6 +72,18 @@ describe('server portfolio state', () => {
 		expect(readPortfolioStateCache(file).wallets[W]?.id).toBe(W)
 	})
 
+	it('serializes bigint rawBalance and the client revives it', async () => {
+		const file = path.join(mkdtempSync(path.join(tmpdir(), 'ps-')), 'portfolio-state-cache.json')
+		const f = full()
+		f.raw!.tokenBalances = [{ coinType: '0x2::sui::SUI', rawBalance: 12345678901234567890n }] as never
+		const st = buildPortfolioState(W, { full: f, positions: [] }, Date.now())!
+		writePortfolioStateCache(file, { version: 1, updatedAt: 1, wallets: { [W]: st } })
+		const back = readPortfolioStateCache(file).wallets[W]!
+		const res = (async () => new Response(JSON.stringify(back), { status: 200 })) as typeof fetch
+		const got = await fetchServerPortfolioState(W, res)
+		expect(got?.tokenBalances[0].rawBalance).toBe(12345678901234567890n)
+	})
+
 	it('client fetch fallback validates schema and tolerates errors', async () => {
 		const st = buildPortfolioState(W, { full: full(), positions: [] }, Date.now())!
 		const ok = (async () => new Response(JSON.stringify(st), { status: 200 })) as typeof fetch
