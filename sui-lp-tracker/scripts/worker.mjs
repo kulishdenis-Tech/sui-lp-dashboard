@@ -20,6 +20,7 @@ import {
 	alertStatePath,
 	commitAlertState,
 	evaluateAlerts,
+	evaluatePriceMoves,
 	readAlertState,
 	sendTelegram,
 	telegramConfigured,
@@ -32,7 +33,7 @@ import {
 	readEarningsLog,
 	writeEarningsLog,
 } from '../src/services/server/earningsLog.ts'
-import { buildMorningBrief, kyivParts, shouldSendBrief } from '../src/services/server/morningBrief.ts'
+import { buildMorningBrief, buildWeeklyBrief, kyivParts, shouldSendBrief, shouldSendWeekly } from '../src/services/server/morningBrief.ts'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { buildWalletOverview } from '../src/services/server/buildWalletOverview.ts'
 import { resolveWorkerAddresses } from '../src/services/server/overviewWallets.ts'
@@ -74,12 +75,24 @@ async function runEarningsAndBrief(wallet, overview, loaded) {
 		} catch {
 			sent = {}
 		}
-		if (!shouldSendBrief(now, sent[wallet] ?? null)) return
-		const text = buildMorningBrief({ now, walletShort: short(wallet), list: log.wallets[wallet] ?? [], riskRows: overview.riskRows })
-		if (text && (await sendTelegram(text))) {
-			sent[wallet] = kyivParts(now).date
-			writeFileSync(briefFile, JSON.stringify(sent), 'utf8')
-			console.log(`[worker] ${short(wallet)} morning brief sent`)
+		const list = log.wallets[wallet] ?? []
+		if (shouldSendBrief(now, sent[wallet] ?? null)) {
+			const text = buildMorningBrief({ now, walletShort: short(wallet), list, riskRows: overview.riskRows })
+			if (text && (await sendTelegram(text))) {
+				sent[wallet] = kyivParts(now).date
+				writeFileSync(briefFile, JSON.stringify(sent), 'utf8')
+				console.log(`[worker] ${short(wallet)} morning brief sent`)
+			}
+		}
+		// Weekly report: Monday morning, only after the daily one went out today.
+		const weeklyKey = `${wallet}:weekly`
+		if (sent[wallet] === kyivParts(now).date && shouldSendWeekly(now, sent[weeklyKey] ?? null)) {
+			const text = buildWeeklyBrief({ now, walletShort: short(wallet), list })
+			if (text && (await sendTelegram(text))) {
+				sent[weeklyKey] = kyivParts(now).date
+				writeFileSync(briefFile, JSON.stringify(sent), 'utf8')
+				console.log(`[worker] ${short(wallet)} weekly brief sent`)
+			}
 		}
 	} catch (e) {
 		console.error('[worker] earnings/brief failed:', e instanceof Error ? e.message : e)
@@ -96,9 +109,11 @@ async function runAlerts(wallet, overview, loaded) {
 			const ok = await sendTelegram('✅ <b>SuiLP alerts connected</b>\nHealth Factor and LP out-of-range alerts are on.')
 			if (ok) state = { ...state, introSentAt: now }
 		}
+		const pm = evaluatePriceMoves({ tokens: loaded.full.raw?.tokenBalances ?? [], prev: state.price, now, cfg: alertCfg })
+		state = { ...state, price: pm.price }
 		const ev = evaluateAlerts({ walletShort: short(wallet), riskRows: overview.riskRows, positions: loaded.positions, prev: state, now, cfg: alertCfg })
 		let delivered = true
-		for (const m of ev.messages) delivered = (await sendTelegram(m)) && delivered
+		for (const m of [...ev.messages, ...pm.messages]) delivered = (await sendTelegram(m)) && delivered
 		// Persist only when everything went out (or nothing to send); otherwise retry next cycle.
 		if (delivered) writeAlertState(alertFile, commitAlertState(ev, now))
 		else if (state.introSentAt !== readAlertState(alertFile).introSentAt) writeAlertState(alertFile, state)

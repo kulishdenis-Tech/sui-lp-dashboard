@@ -13,11 +13,12 @@ import {
 	type EarningsSample,
 	type LpSamplePosition,
 } from '@/services/server/earningsLog'
+import { periodReport, unclaimedNow } from '@/services/server/earningsReport'
 import { DEFAULT_ALERT_CONFIG } from '@/services/server/alerts'
 import type { OverviewRiskLite } from '@/services/server/overviewTypes'
 
 const DAY_MS = 24 * 3600_000
-const MAX_LP_LINES = 8
+const MAX_LP_LINES = 5
 const EARN_MIN_USD = 0.005
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -71,6 +72,39 @@ function deltaLine(label: string, now: number, prev: number | null): string {
 	return prev == null ? label.replace('{d}', '') : label.replace('{d}', `  (${signed(now - prev)})`)
 }
 
+
+function pctVs(now: number, prev: number | null): string {
+	if (prev == null || prev <= 0) return ''
+	const c = Math.round(((now - prev) / prev) * 100)
+	return c === 0 ? '' : `, ${c > 0 ? '+' : '−'}${Math.abs(c)}%`
+}
+
+/** Overall earnings + unclaimed rewards, the first thing in both briefs. */
+export function overallBlock(cur: EarningsSample, from: EarningsSample | null, prevFrom: EarningsSample | null, label = '24h'): string[] {
+	const out: string[] = []
+	const r = periodReport(from, cur)
+	const prev = periodReport(prevFrom, from)
+	if (!r || r.total == null) {
+		out.push(`💵 <b>Earned ${label}:</b> collecting data`)
+	} else {
+		out.push(`💵 <b>Earned ${label}: ${money2(r.total)}</b>${prev?.total != null ? `  (prev ${money2(prev.total)}${pctVs(r.total, prev.total)})` : ''}`)
+		const bits: string[] = []
+		if (r.lpFees != null) bits.push(`LP fees ${money2(r.lpFees)}`)
+		if (r.lpRewards != null) bits.push(`LP rewards ${money2(r.lpRewards)}`)
+		if (r.vaultRewards != null) bits.push(`Vault rewards ${money2(r.vaultRewards)}`)
+		if (r.lending) bits.push(`Lending net ${money2(r.lending.usd)}${r.lending.estimated ? ' est.' : ''}`)
+		for (const b of bits) out.push(` • ${b}`)
+	}
+	const u = unclaimedNow(cur)
+	const uPrev = from ? unclaimedNow(from) : null
+	out.push(
+		`🎁 <b>Unclaimed now: ${money2(u.total)}</b>${uPrev ? `  (${signed(u.total - uPrev.total, 2)} vs ${label === '24h' ? 'yesterday' : 'week ago'})` : ''}`,
+	)
+	out.push(` • Rewards ${money2(u.rewards)} (LP ${money2(u.lpRewards)} · Vault ${money2(u.vault)} · Lending ${money2(u.lending)})`)
+	out.push(` • LP fees ${money2(u.lpFees)}`)
+	return out
+}
+
 function stateText(p: LpSamplePosition, list: readonly EarningsSample[], now: number): string {
 	if (p.band === 'in') return 'in range'
 	if (p.band === 'near') return 'near edge'
@@ -93,6 +127,8 @@ export function buildMorningBrief(input: {
 	const out: string[] = []
 
 	out.push(`☀️ <b>SuiLP · ${kyiv.date}, 07:00</b> · ${esc(input.walletShort)}`)
+	out.push('')
+	out.push(...overallBlock(cur, s24, s48))
 	out.push('')
 	const netDelta = s24 ? cur.net - s24.net : null
 	const pct = s24 && s24.net > 0 && netDelta != null ? ` · ${netDelta >= 0 ? '+' : '−'}${Math.abs((netDelta / s24.net) * 100).toFixed(1)}%` : ''
@@ -178,6 +214,70 @@ export function buildMorningBrief(input: {
 			}
 		}
 		if (status.length) out.push('Risk:', ...status)
+	}
+	return out.join('\n')
+}
+
+/** Monday 07:00 Kyiv, after the daily brief. */
+export function shouldSendWeekly(now: number, lastWeekKey: string | null): boolean {
+	const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Kyiv', weekday: 'short' }).format(new Date(now))
+	const { date, hour } = kyivParts(now)
+	return f === 'Mon' && hour >= 7 && hour < 12 && date !== lastWeekKey
+}
+
+const WEEK_MS = 7 * DAY_MS
+
+export function buildWeeklyBrief(input: {
+	now: number
+	walletShort: string
+	list: readonly EarningsSample[]
+}): string | null {
+	const { now, list } = input
+	const cur = list[list.length - 1]
+	if (!cur) return null
+	const gap = 6 * 3600_000
+	const w0 = sampleAtOrBefore(list, now - WEEK_MS, gap)
+	const w1 = sampleAtOrBefore(list, now - 2 * WEEK_MS, gap)
+	const out: string[] = []
+	out.push(`📅 <b>SuiLP weekly · to ${kyivParts(now).date}</b> · ${esc(input.walletShort)}`)
+	out.push('')
+	out.push(...overallBlock(cur, w0, w1, '7d'))
+
+	const r = periodReport(w0, cur)
+	if (r?.total != null) out.push(` • Avg per day ${money2(r.total / 7)}`)
+
+	// Day by day (24h windows ending now, 2d ago, …).
+	const days: string[] = []
+	let best: { d: string; v: number } | null = null
+	for (let k = 7; k >= 1; k--) {
+		const a = sampleAtOrBefore(list, now - k * DAY_MS, gap)
+		const b = sampleAtOrBefore(list, now - (k - 1) * DAY_MS, k === 1 ? gap : gap)
+		const rep = periodReport(a, b)
+		const date = kyivParts(now - (k - 1) * DAY_MS).date.slice(5)
+		if (rep?.total != null) {
+			days.push(`${date} ${rep.total.toFixed(1)}`)
+			if (!best || rep.total > best.v) best = { d: date, v: rep.total }
+		}
+	}
+	if (days.length) {
+		out.push('')
+		out.push(`Per day: ${days.join(' · ')}`)
+		if (best) out.push(`Best day: ${best.d} ($${best.v.toFixed(2)})`)
+	}
+
+	out.push('')
+	const netDelta = w0 ? cur.net - w0.net : null
+	out.push(`💰 <b>Total ${money(cur.net)}</b>${netDelta != null ? `  (${signed(netDelta)} vs week ago)` : ''}`)
+	out.push(` • LP ${money(cur.lpUSD)}${w0 ? ` (${signed(cur.lpUSD - w0.lpUSD)})` : ''} · Lending ${money(cur.lendingNetUSD)}${w0 ? ` (${signed(cur.lendingNetUSD - w0.lendingNetUSD)})` : ''} · Wallet ${money(cur.walletUSD)}`)
+
+	const rows = cur.positions
+		.map((p) => ({ p, d: earnedDelta(w0, cur, p.id) }))
+		.filter((x) => (x.d ?? 0) >= EARN_MIN_USD)
+		.sort((a, b) => (b.d ?? 0) - (a.d ?? 0))
+	if (rows.length) {
+		out.push('')
+		out.push('Top LP (7d):')
+		for (const x of rows.slice(0, 3)) out.push(`• ${esc(x.p.protocol)} ${esc(x.p.pair)}  +${money2(x.d ?? 0)}`)
 	}
 	return out.join('\n')
 }

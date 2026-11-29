@@ -8,7 +8,7 @@ import path from 'node:path'
 import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
 import { USDSUI_USDC_LIQUIDATION_RATE } from '@/pages/overviewLab/overviewRisk'
 import type { OverviewRiskLite } from '@/services/server/overviewTypes'
-import type { OpenPosition } from '@/types'
+import type { OpenPosition, TokenBalance } from '@/types'
 
 export type AlertConfig = {
 	hfWarn: number
@@ -18,6 +18,9 @@ export type AlertConfig = {
 	/** Re-send an active warn / crit alert after this many ms. */
 	warnRepeatMs: number
 	critRepeatMs: number
+	/** Token move (%) within 5m or 1h that triggers a price alert (both directions). */
+	pricePct: number
+	priceCooldownMs: number
 }
 
 export const DEFAULT_ALERT_CONFIG: AlertConfig = {
@@ -26,6 +29,8 @@ export const DEFAULT_ALERT_CONFIG: AlertConfig = {
 	oorMinutes: 5,
 	warnRepeatMs: 6 * 3600_000,
 	critRepeatMs: 3600_000,
+	pricePct: 5,
+	priceCooldownMs: 30 * 60_000,
 }
 
 export function alertConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AlertConfig {
@@ -35,7 +40,7 @@ export function alertConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AlertC
 	}
 	const hfWarn = num(env.ALERT_HF_WARN, DEFAULT_ALERT_CONFIG.hfWarn)
 	const hfCrit = Math.min(num(env.ALERT_HF_CRIT, DEFAULT_ALERT_CONFIG.hfCrit), hfWarn)
-	return { ...DEFAULT_ALERT_CONFIG, hfWarn, hfCrit, oorMinutes: num(env.ALERT_OOR_MINUTES, DEFAULT_ALERT_CONFIG.oorMinutes) }
+	return { ...DEFAULT_ALERT_CONFIG, hfWarn, hfCrit, oorMinutes: num(env.ALERT_OOR_MINUTES, DEFAULT_ALERT_CONFIG.oorMinutes), pricePct: num(env.ALERT_PRICE_PCT, DEFAULT_ALERT_CONFIG.pricePct) }
 }
 
 export type ActiveAlert = {
@@ -52,6 +57,8 @@ export type AlertState = {
 	introSentAt: number
 	/** key: `hf:<rowId>` | `oor:<positionId>` */
 	active: Record<string, ActiveAlert>
+	/** Price-move cooldowns: `${coinType}|5m|up` → last sent ms. */
+	price?: Record<string, number>
 }
 
 export const EMPTY_ALERT_STATE = (): AlertState => ({ version: 1, introSentAt: 0, active: {} })
@@ -186,7 +193,7 @@ export function readAlertState(file: string): AlertState {
 	try {
 		const p = JSON.parse(readFileSync(file, 'utf8')) as Partial<AlertState>
 		if (p?.version === 1 && p.active && typeof p.active === 'object') {
-			return { version: 1, introSentAt: Number(p.introSentAt) || 0, active: p.active as AlertState['active'] }
+			return { version: 1, introSentAt: Number(p.introSentAt) || 0, active: p.active as AlertState['active'], price: (p.price && typeof p.price === 'object' ? p.price : {}) as Record<string, number> }
 		}
 	} catch {
 		/* first run */
@@ -227,4 +234,39 @@ export async function sendTelegram(
 		console.error('[alerts] telegram send failed:', e instanceof Error ? e.message.replace(token, '***') : 'error')
 		return false
 	}
+}
+
+const STABLE = /^(USDC|USDT|DAI|BUSD|FDUSD|USDZ|PYUSD|TUSD|FRAX|USDD|USDSUI|AUSD|SUIUSDT|WUSDC|WUSDT)$/i
+
+export type PriceMoveEvaluation = { messages: string[]; price: Record<string, number> }
+
+/**
+ * Same idea as the dashboard's in-browser spike alert, but server-side and both directions:
+ * wallet tokens (non-stable, held) whose OKX 5m/1h change passes the threshold; per (token, window,
+ * direction) cooldown so one move is reported once per 30 min. Returns one message for the whole batch.
+ */
+export function evaluatePriceMoves(input: {
+	tokens: readonly TokenBalance[]
+	prev: Record<string, number> | undefined
+	now: number
+	cfg?: AlertConfig
+}): PriceMoveEvaluation {
+	const cfg = input.cfg ?? DEFAULT_ALERT_CONFIG
+	const price: Record<string, number> = { ...(input.prev ?? {}) }
+	for (const k of Object.keys(price)) if (input.now - price[k]! > cfg.priceCooldownMs * 4) delete price[k]
+	const lines: string[] = []
+	for (const t of input.tokens) {
+		if (STABLE.test(t.symbol) || !(t.humanBalance > 0)) continue
+		for (const [w, v] of [['5m', t.change5m], ['1h', t.change1h]] as const) {
+			if (v == null || !Number.isFinite(v) || Math.abs(v) < cfg.pricePct) continue
+			const key = `${t.coinType}|${w}|${v > 0 ? 'up' : 'down'}`
+			const last = price[key]
+			if (last != null && input.now - last < cfg.priceCooldownMs) continue
+			price[key] = input.now
+			const val = Number.isFinite(t.valueUSD ?? NaN) ? ` · holding $${Math.round(t.valueUSD!).toLocaleString('en-US')}` : ''
+			const px = t.priceUSD != null && Number.isFinite(t.priceUSD) ? ` · $${t.priceUSD >= 1 ? t.priceUSD.toFixed(3) : t.priceUSD.toPrecision(3)}` : ''
+			lines.push(`${v > 0 ? '📈' : '📉'} <b>${esc(t.symbol)} ${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%</b> (${w})${px}${val}`)
+		}
+	}
+	return { messages: lines.length ? [lines.join('\n')] : [], price }
 }
