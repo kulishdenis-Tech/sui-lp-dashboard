@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.19
+
+- Instant open: last settled portfolio state (balances, open LP, lending, net worth) is saved to IndexedDB (`portfolioStateCache`) and painted immediately on the next open with its original "updated X ago" timestamps; `loadAll` then revalidates in the background.
+- Service Worker (`public/sw.js`, production only): caches the app shell (`/assets/*` cache-first, index.html stale-while-revalidate); never touches `/api/*`. Works offline for the shell.
+- Auto-refresh: returning to the tab/app after >2 min refreshes immediately (5-min interval kept).
+- `serve-prod`: `/sw.js` sent with `no-cache`.
+- CI lint fixes (2.5.18+): no behaviour change.
+
 ## 2.5.18
 
 - Real code-splitting: protocol SDKs load via `appStoreLoaders` dynamic `import()`; empty lending snaps + LP source ids stay out of the start graph; `manualChunks` keeps named SDK chunks and drops the mega-`vendor` basket; `/home` tabs lazy-mount.

@@ -2,7 +2,7 @@
  * Production server for the Vite build.
  * Static files from dist/, SPA fallback, and the same /api handlers as dev.
  * Run via `npm run serve:prod` (vite-node) so `@/` imports in API modules resolve.
- * There is no service worker; index.html is sent with Cache-Control: no-cache.
+ * index.html and /sw.js are sent with Cache-Control: no-cache (public/sw.js caches the app shell).
  */
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib'
@@ -282,7 +282,7 @@ function sendFile(req, res, file, urlPath) {
 		'Content-Type': MIME[ext] || 'application/octet-stream',
 		'Cache-Control': hashed
 			? 'public, max-age=31536000, immutable'
-			: isHtml
+			: isHtml || urlPath === '/sw.js'
 				? 'no-cache'
 				: 'public, max-age=3600',
 	}
