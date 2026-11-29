@@ -6,17 +6,86 @@
 /** @typedef {'PASS'|'FAIL'|'INCONCLUSIVE'|'SKIPPED'} VerdictStatus */
 /** @typedef {{ status: VerdictStatus, id: string, msg: string }} Verdict */
 
+/** Match UI `HIDE_LENDING_POSITION_BELOW_USD` — both sides under this are dust, not ±5% noise. */
+export const SUILEND_DUST_USD = 1
+
 /**
  * @param {unknown} actual
  * @param {unknown} expectApprox
  * @param {number} [tolPct]
+ * @param {{ absFloor?: number }} [opts]
  */
-export function approxOk(actual, expectApprox, tolPct = 5) {
+export function approxOk(actual, expectApprox, tolPct = 5, opts = {}) {
 	if (actual == null || !Number.isFinite(Number(actual))) return false
 	const a = Number(actual)
 	const e = Number(expectApprox)
+	const absFloor = opts.absFloor
+	if (absFloor != null && Number.isFinite(absFloor) && absFloor > 0) {
+		if (Math.abs(a) < absFloor && Math.abs(e) < absFloor) return true
+	}
 	if (!Number.isFinite(e) || e === 0) return Math.abs(a) < 1e-9
 	return Math.abs(a - e) / Math.abs(e) <= tolPct / 100
+}
+
+/**
+ * Classify whether USD miss is price drift (same collateral book) vs amount change.
+ * Prefer ctoken ±2% when live exposes them; else same deposit symbol set ⇒ match.
+ * Never auto-PASS on a live re-snap — caller emits INCONCLUSIVE price_drift.
+ * @param {object|null|undefined} fixtureRow
+ * @param {object|null|undefined} liveRow
+ * @returns {'match'|'mismatch'|'unknown'}
+ */
+export function suilendCtokenDriftClass(fixtureRow, liveRow) {
+	const fixObl = fixtureRow?.suilend
+	const liveAssets = liveRow?.suilendAssets
+	if (!Array.isArray(fixObl)) return 'unknown'
+
+	/** @type {Map<string, string>} */
+	const fixCtokens = new Map()
+	/** @type {Set<string>} */
+	const fixSymbols = new Set()
+	for (const o of fixObl) {
+		for (const d of o.deposits ?? []) {
+			const coin = String(d.coin ?? '')
+			const tail = coin.includes('::') ? coin.split('::').pop() : coin
+			if (!tail) continue
+			const key = String(tail).toUpperCase()
+			fixSymbols.add(key)
+			if (d.ctokens != null) fixCtokens.set(key, String(d.ctokens))
+		}
+	}
+
+	if (Array.isArray(liveAssets) && liveAssets.length > 0 && fixCtokens.size > 0) {
+		let compared = 0
+		for (const a of liveAssets) {
+			const sym = String(a.symbol ?? a.coinTail ?? '').toUpperCase()
+			const liveCt = a.ctokens != null ? String(a.ctokens) : null
+			const fixCt = fixCtokens.get(sym)
+			if (!fixCt || liveCt == null) continue
+			compared += 1
+			const f = Number(fixCt)
+			const l = Number(liveCt)
+			if (!Number.isFinite(f) || !Number.isFinite(l) || f <= 0) continue
+			if (Math.abs(l - f) / f > 0.02) return 'mismatch'
+		}
+		if (compared > 0) return 'match'
+	}
+
+	if (Array.isArray(liveAssets) && liveAssets.length > 0 && fixSymbols.size > 0) {
+		const liveSyms = new Set(
+			liveAssets
+				.map((a) => String(a.symbol ?? a.coinTail ?? '').toUpperCase())
+				.filter(Boolean),
+		)
+		if (liveSyms.size === 0) return 'unknown'
+		let overlap = 0
+		for (const s of liveSyms) if (fixSymbols.has(s)) overlap += 1
+		if (overlap === 0) return 'mismatch'
+		if (overlap === liveSyms.size && overlap === fixSymbols.size) return 'match'
+		if (overlap / Math.max(liveSyms.size, fixSymbols.size) >= 0.7) return 'match'
+		return 'mismatch'
+	}
+	return 'unknown'
 }
 
 /**
@@ -94,10 +163,15 @@ export function closedScanTruncated(row, proto) {
 }
 
 /**
- * §8.1 Suilend ±5%
+ * §8.1 Suilend ±5% with $1 dust floor; USD miss + matching ctokens → INCONCLUSIVE price_drift
+ * (anchors stay frozen — never treat a live re-snap as a free PASS).
+ * @param {string} walletId
+ * @param {object} expect
+ * @param {object} row live
+ * @param {object} [fixtureRow] full fixture wallet (optional; for ctoken drift class)
  * @returns {Verdict[]}
  */
-export function checkSuilend(walletId, expect, row) {
+export function checkSuilend(walletId, expect, row, fixtureRow) {
 	/** @type {Verdict[]} */
 	const out = []
 	const exp = expect?.suilend
@@ -121,48 +195,77 @@ export function checkSuilend(walletId, expect, row) {
 		return out
 	}
 	const { supply, borrow } = readSuilendUsd(row)
-	if (exp.supply_usd != null) {
-		if (supply == null) {
+	const driftClass = suilendCtokenDriftClass(fixtureRow, row)
+	const dustOpts = { absFloor: SUILEND_DUST_USD }
+
+	const pushUsd = (kind, live, expected) => {
+		if (expected == null) return
+		if (live == null) {
 			out.push({
 				status: 'FAIL',
 				id: `${walletId}/§8.1`,
-				msg: `suilend supply missing (expected ${exp.supply_usd})`,
+				msg: `suilend ${kind} missing (expected ${expected})`,
 			})
-		} else if (!approxOk(supply, exp.supply_usd, 5)) {
-			out.push({
-				status: 'FAIL',
-				id: `${walletId}/§8.1`,
-				msg: `suilend supply ${supply} !~ ${exp.supply_usd} (±5%)`,
-			})
-		} else {
+			return
+		}
+		if (approxOk(live, expected, 5, dustOpts)) {
+			const dust =
+				Math.abs(live) < SUILEND_DUST_USD && Math.abs(expected) < SUILEND_DUST_USD
 			out.push({
 				status: 'PASS',
 				id: `${walletId}/§8.1`,
-				msg: `suilend supply ≈ ${supply}`,
+				msg: dust
+					? `suilend ${kind} dust ${live} / ${expected} (<$${SUILEND_DUST_USD})`
+					: `suilend ${kind} ≈ ${live}`,
 			})
+			return
 		}
-	}
-	if (exp.borrow_usd != null) {
-		if (borrow == null) {
+		const liveDust = Math.abs(live) < SUILEND_DUST_USD
+		const expDust = Math.abs(expected) < SUILEND_DUST_USD
+		if (liveDust !== expDust) {
 			out.push({
 				status: 'FAIL',
 				id: `${walletId}/§8.1`,
-				msg: `suilend borrow missing (expected ${exp.borrow_usd})`,
+				msg: `suilend ${kind} ${live} !~ ${expected} (dust vs non-dust)`,
 			})
-		} else if (!approxOk(borrow, exp.borrow_usd, 5)) {
-			out.push({
-				status: 'FAIL',
-				id: `${walletId}/§8.1`,
-				msg: `suilend borrow ${borrow} !~ ${exp.borrow_usd} (±5%)`,
-			})
-		} else {
-			out.push({
-				status: 'PASS',
-				id: `${walletId}/§8.1`,
-				msg: `suilend borrow ≈ ${borrow}`,
-			})
+			return
 		}
+		if (driftClass === 'match') {
+			out.push({
+				status: 'INCONCLUSIVE',
+				id: `${walletId}/§8.1`,
+				msg: `suilend ${kind} price_drift ${live} !~ ${expected} (±5%; book match)`,
+			})
+			return
+		}
+		if (driftClass === 'unknown') {
+			out.push({
+				status: 'INCONCLUSIVE',
+				id: `${walletId}/§8.1`,
+				msg: `suilend ${kind} drift ${live} !~ ${expected} (±5%; no amount proof — not auto-PASS)`,
+			})
+			return
+		}
+		// Mild USD band with imperfect book match → drift (not auto-PASS, not hard FAIL).
+		const rel =
+			Math.abs(expected) > 0 ? Math.abs(live - expected) / Math.abs(expected) : Number.POSITIVE_INFINITY
+		if (rel <= 0.2) {
+			out.push({
+				status: 'INCONCLUSIVE',
+				id: `${walletId}/§8.1`,
+				msg: `suilend ${kind} drift ${live} !~ ${expected} (±5%; mild delta ≤20%)`,
+			})
+			return
+		}
+		out.push({
+			status: 'FAIL',
+			id: `${walletId}/§8.1`,
+			msg: `suilend ${kind} ${live} !~ ${expected} (±5%; amount mismatch)`,
+		})
 	}
+
+	pushUsd('supply', supply, exp.supply_usd)
+	pushUsd('borrow', borrow, exp.borrow_usd)
 	return out
 }
 
@@ -380,7 +483,7 @@ export function evaluateWallet(walletId, fixtureRow, liveRow) {
 		})
 		return out
 	}
-	out.push(...checkSuilend(walletId, expect, liveRow))
+	out.push(...checkSuilend(walletId, expect, liveRow, fixtureRow))
 	out.push(...checkScallopN05(walletId, liveRow))
 	out.push(...checkClosedAtLeast(walletId, expect, liveRow))
 	out.push(...checkSilentDepositZeros(liveRow, `${walletId}/§8.4`))

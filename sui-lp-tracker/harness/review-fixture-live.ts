@@ -76,6 +76,8 @@ type LiveWalletRow = {
 	scanTimings?: ScanStepTiming[]
 	suilendSuppliedUsd?: number
 	suilendBorrowedUsd?: number
+	/** Live supply book for §8.1 drift class (symbol / optional ctokens). */
+	suilendAssets?: Array<{ symbol: string; coinTail: string; amount: number; usd: number; ctokens?: string }>
 	suilendIncomplete?: boolean
 	suilendIncompleteReason?: string
 	suilendSkipped?: boolean
@@ -409,10 +411,18 @@ async function loadWallet(
 	address: string,
 	mode: 'quick' | 'full',
 	checkpoint: string,
+	walletBudgetMs?: number,
 ): Promise<LiveWalletRow> {
 	const grpcHost = resolveSuiGrpcUrl()
 	const gqlHost = process.env.SUI_GRAPHQL_URL?.trim() || MYSTEN_PUBLIC_GRAPHQL_URL
 	const stages: StageMs = {}
+	const walletStarted = Date.now()
+	/** Leave headroom so outer withTimeout can still serialize dump without hard TIMEOUT. */
+	const softDeadlineMs =
+		walletBudgetMs != null && Number.isFinite(walletBudgetMs)
+			? walletStarted + Math.max(60_000, Math.floor(walletBudgetMs * 0.85))
+			: null
+	const budgetLeft = () => (softDeadlineMs == null ? Number.POSITIVE_INFINITY : softDeadlineMs - Date.now())
 	const row: LiveWalletRow = {
 		id,
 		address,
@@ -459,6 +469,16 @@ async function loadWallet(
 			}
 			row.suilendSuppliedUsd = s.totalSuppliedUSD
 			row.suilendBorrowedUsd = s.totalBorrowedUSD
+			row.suilendAssets = (s.supplies ?? []).map((sup) => {
+				const ct = String(sup.coinType ?? '')
+				const coinTail = ct.includes('::') ? (ct.split('::').pop() ?? ct) : ct
+				return {
+					symbol: String(sup.asset ?? coinTail),
+					coinTail,
+					amount: Number(sup.suppliedAmount) || 0,
+					usd: Number(sup.currentValueUSD) || 0,
+				}
+			})
 		} else {
 			row.incomplete = true
 			row.harness_step_error = true
@@ -681,6 +701,18 @@ async function loadWallet(
 			)
 			await mapPool(DEX_ADAPTERS, closedConc, async (adapter) => {
 				const proto = adapter.protocol
+				if (budgetLeft() < 45_000) {
+					row.incomplete = true
+					row.closedTruncated[proto] = true
+					row.sources[`closed:${proto}`] = {
+						status: 'partial',
+						error: `wallet_budget_skip left=${Math.max(0, Math.round(budgetLeft()))}ms`,
+						host: gqlHost,
+						method: `${proto}.getClosedPositions`,
+					}
+					stages[`closed.${proto}`] = (stages[`closed.${proto}`] ?? 0) + 0
+					return
+				}
 				const t0 = Date.now()
 				const r = await settleSource(
 					row.sources,
@@ -806,7 +838,7 @@ async function main() {
 		console.log(`[live] ${id} start… (${formatEta(completed, selected.length, Date.now() - runStarted)})`)
 		try {
 			const live = await withTimeout(
-				loadWallet(id, address, opts.mode, checkpoint),
+				loadWallet(id, address, opts.mode, checkpoint, opts.walletTimeoutMs),
 				opts.walletTimeoutMs,
 				id,
 			)

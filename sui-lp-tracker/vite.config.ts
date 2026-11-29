@@ -189,6 +189,32 @@ export default defineConfig({
 	},
 	build: {
 		chunkSizeWarningLimit: 900,
+		/**
+		 * Do not modulepreload protocol SDKs / appStore async graph on first paint.
+		 * Vite would otherwise preload every `__vite__mapDeps` target of `import('./appStore')`
+		 * (aftermath, suilend, alphalend, lib, …) and undo code-splitting.
+		 */
+		modulePreload: {
+			resolveDependencies(_filename, deps) {
+				return deps.filter((d) => {
+					const base = d.split('/').pop() ?? d
+					if (base.startsWith('vendor-suilend')) return false
+					if (base.startsWith('vendor-aftermath')) return false
+					if (base.startsWith('vendor-alphalend')) return false
+					if (base.startsWith('vendor-mmt')) return false
+					if (base.startsWith('vendor-cetus')) return false
+					if (base.startsWith('vendor-navi')) return false
+					if (base.startsWith('vendor-grpc')) return false
+					if (base.startsWith('lib-')) return false
+					if (base.startsWith('appStore-')) return false
+					if (base.includes('Service-')) return false
+					if (base.startsWith('enrichment-')) return false
+					if (base.startsWith('adapters-')) return false
+					if (base.startsWith('lpScanSession-')) return false
+					return true
+				})
+			},
+		},
 		rollupOptions: {
 			output: {
 				manualChunks(id) {
@@ -196,12 +222,21 @@ export default defineConfig({
 						if (id.includes('@mysten')) return 'vendor-mysten'
 						if (id.includes('@tanstack') || id.includes('react-dom') || id.includes('/react/'))
 							return 'vendor-react'
-						return 'vendor'
+						if (id.includes('@suilend')) return 'vendor-suilend'
+						if (id.includes('@mmt-finance')) return 'vendor-mmt'
+						if (id.includes('aftermath-ts-sdk')) return 'vendor-aftermath'
+						if (id.includes('@alphafi') || id.includes('alphalend')) return 'vendor-alphalend'
+						if (id.includes('@naviprotocol')) return 'vendor-navi'
+						if (id.includes('@cetusprotocol')) return 'vendor-cetus'
+						if (id.includes('@bufbuild') || id.includes('@connectrpc') || id.includes('@grpc'))
+							return 'vendor-grpc-wire'
+						if (id.includes('lodash') || id.includes('decimal.js') || id.includes('dayjs'))
+							return 'vendor-util'
+						// Do not lump remaining deps into one mega-vendor — let Rollup split by dynamic import.
+						return undefined
 					}
+					// Keep store logic named but do not force its async SDK graph into HTML preload.
 					if (id.includes('/src/store/appStore')) return 'appStore'
-					if (id.includes('/src/services/eventParser')) return 'lib-eventParser'
-					if (id.includes('/src/services/currentService')) return 'lib-current'
-					if (id.includes('/src/services/bluefinEnrichment')) return 'lib-bluefinEnrich'
 					return undefined
 				},
 			},

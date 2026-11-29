@@ -1777,13 +1777,5 @@ export async function getCurrentPositions(
 	}
 }
 
-export const EMPTY_CURRENT_SNAP: LendingSnapshot = {
-	supplies: [],
-	borrows: [],
-	totalSuppliedUSD: 0,
-	totalBorrowedUSD: 0,
-	netValueUSD: 0,
-	healthFactor: null,
-	rewardsToClaim: [],
-	protocol: 'Current',
-}
+import { EMPTY_CURRENT_SNAP } from '@/services/lendingEmptySnaps'
+export { EMPTY_CURRENT_SNAP }

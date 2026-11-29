@@ -22,7 +22,6 @@ import {
 import type {
 	BorrowPosition,
 	CollateralInfo,
-	LendingRewardToClaim,
 	LendingSnapshot,
 	SupplyPosition,
 } from '@/types'
@@ -32,16 +31,8 @@ import { getLlamaCurrentPrices } from '@/services/llamaHistorical'
 import { enrichSupplyLiquidationPrices, normalizeLiquidationThresholdFactor } from '@/utils/supplyLiquidationPrice'
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 
-export const EMPTY_SUILEND_SNAP: LendingSnapshot = {
-	supplies: [],
-	borrows: [],
-	totalSuppliedUSD: 0,
-	totalBorrowedUSD: 0,
-	netValueUSD: 0,
-	healthFactor: null,
-	rewardsToClaim: [] as LendingRewardToClaim[],
-	protocol: 'Suilend',
-}
+import { EMPTY_SUILEND_SNAP } from '@/services/lendingEmptySnaps'
+export { EMPTY_SUILEND_SNAP }
 
 /** Phantom type args for each Suilend lending market (not the LendingMarket&lt;…&gt; wrapper). */
 const SUILEND_MARKETS: ReadonlyArray<{ id: string; type: string }> = [

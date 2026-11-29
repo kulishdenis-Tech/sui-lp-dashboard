@@ -788,13 +788,5 @@ export async function getNaviPositions(
 
 // ── Empty snapshot ────────────────────────────────────────────────────────────
 
-export const EMPTY_NAVI_SNAP: LendingSnapshot = {
-	supplies: [],
-	borrows: [],
-	totalSuppliedUSD: 0,
-	totalBorrowedUSD: 0,
-	netValueUSD: 0,
-	healthFactor: null,
-	rewardsToClaim: [],
-	protocol: 'Navi',
-}
+import { EMPTY_NAVI_SNAP } from '@/services/lendingEmptySnaps'
+export { EMPTY_NAVI_SNAP }

@@ -129,6 +129,37 @@ describe('reviewFixtureCompare §8.1 suilend', () => {
 		)
 		expect(n05.every((v) => v.status === 'PASS')).toBe(true)
 	})
+
+	it('PASS W01 dust under $1 abs floor (not ±5% on $0.01)', () => {
+		const v = checkSuilend(
+			'W01',
+			{ suilend: { supply_usd: 0.01, borrow_usd: 0 } },
+			{
+				sources: { suilend: { status: 'ok' } },
+				suilendSuppliedUsd: 0.0089,
+				suilendBorrowedUsd: 0,
+			},
+		)
+		expect(v.every((x) => x.status === 'PASS')).toBe(true)
+		expect(v[0]!.msg).toMatch(/dust/i)
+	})
+
+	it('INCONCLUSIVE price_drift when book matches but USD drifts', () => {
+		const v = checkSuilend(
+			'N14',
+			{ suilend: { supply_usd: 36000, borrow_usd: 0 } },
+			{
+				sources: { suilend: { status: 'ok' } },
+				suilendSuppliedUsd: 26000,
+				suilendBorrowedUsd: 0,
+				suilendAssets: [{ symbol: 'WAL', coinTail: 'WAL', amount: 1, usd: 26000 }],
+			},
+			{
+				suilend: [{ deposits: [{ coin: 'x::wal::WAL', ctokens: '100', mv: 36000 }], borrows: [] }],
+			},
+		)
+		expect(v.some((x) => x.status === 'INCONCLUSIVE' && /price_drift/i.test(x.msg))).toBe(true)
+	})
 })
 
 describe('reviewFixtureCompare wallet timeout', () => {

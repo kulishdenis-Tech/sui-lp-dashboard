@@ -11,7 +11,6 @@
 import type {
 	BorrowPosition,
 	CollateralInfo,
-	LendingRewardToClaim,
 	LendingSnapshot,
 	SupplyPosition,
 } from '@/types'
@@ -31,16 +30,8 @@ export const SCALLOP_MARKET_OBJECT_ID = PROTOCOL_PACKAGES.SCALLOP_MARKET
 
 const DEFAULT_LT = 0.8
 
-export const EMPTY_SCALLOP_SNAP: LendingSnapshot = {
-	supplies: [],
-	borrows: [],
-	totalSuppliedUSD: 0,
-	totalBorrowedUSD: 0,
-	netValueUSD: 0,
-	healthFactor: null,
-	rewardsToClaim: [] as LendingRewardToClaim[],
-	protocol: 'Scallop',
-}
+import { EMPTY_SCALLOP_SNAP } from '@/services/lendingEmptySnaps'
+export { EMPTY_SCALLOP_SNAP }
 
 function contentFields(obj: unknown): Record<string, unknown> | null {
 	if (!obj || typeof obj !== 'object') return null

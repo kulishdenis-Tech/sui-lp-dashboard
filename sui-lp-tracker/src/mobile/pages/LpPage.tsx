@@ -187,7 +187,7 @@ export function LpPage() {
 
 			<div className="grid grid-cols-3 gap-2">
 				{[
-					['Positions', formatUSDAdaptive(total)],
+					['LP Value', formatUSDAdaptive(total)],
 					['Unclaimed', formatUSDAdaptive(unclaimed)],
 					['In range', `${inRange}/${active.length}`],
 				].map(([k, v]) => (
@@ -197,6 +197,9 @@ export function LpPage() {
 					</div>
 				))}
 			</div>
+			<p className="text-xs leading-snug text-slate-500" role="note">
+				LP Value excludes vaults — counted on the Vaults tab (Overview LP value may be higher).
+			</p>
 
 			<div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
 				<Chip active={view === 'open'} onClick={() => setView('open')}>

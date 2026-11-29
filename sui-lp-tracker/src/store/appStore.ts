@@ -10,25 +10,8 @@ import { persistManualAddress, readStoredManualAddress, sanitizePastedAddressInp
 import { isValidSuiAddress, normalizeSuiAddress } from '@mysten/sui/utils'
 import { suiClient } from '@/services/suiClient'
 import { getWalletBalance } from '@/services/balanceService'
-import { fetchClosedFromAdapters, getClosedPositions } from '@/services/positionService'
-import { getMomentumPositions } from '@/services/momentumService'
-import { getBluefinSpotPositions, hydrateBluefinUnclaimedBatch } from '@/services/bluefinService'
-import { isBluefinLazyUnclaimedEnabled } from '@/services/lpFeatureFlags'
-import { getCetusPositions } from '@/services/cetusService'
-import { getCetusDlmmPositions } from '@/services/cetusDlmmLazy'
-import { PORTFOLIO_LP_SOURCE_IDS } from '@/services/portfolioLpSources'
-import { getCetusVaultPositions } from '@/services/cetusVaultsService'
-import { getHaedalVaultPositions } from '@/services/haedalVaultsService'
-import { getHaedalLendingVaultPositions } from '@/services/haedalLendingVaultsService'
-import { getCurrentMultiplyVaultPositions } from '@/services/currentMultiplyVaultsService'
-import { enrichAllCetusOpenPositions } from '@/services/cetusOpenEnrichment'
-import { enrichHaedalVaultPositions } from '@/services/haedalVaultEnrichment'
-import { getTurbosPositions } from '@/services/turbosService'
-import { scanTurbosPositionEvents } from '@/services/turbosLpEvents'
-import { invalidateCetusEventCache } from '@/services/cetusLpEvents'
-import { enrichAllBluefinOpenPositions, enrichBluefinOpenPositionWithEvents } from '@/services/enrichment'
-import { invalidateAllAdapterCaches } from '@/services/adapters'
-import { ensureLpWalletScanSession } from '@/services/lpScanSession'
+import { isBluefinLazyUnclaimedEnabled, isLpLazyClosedEnabled } from '@/services/lpFeatureFlags'
+import { PORTFOLIO_LP_SOURCE_IDS } from '@/services/portfolioLpSourceIds'
 import {
 	fetchServerLpHistory,
 	serverHistoryToClosedPositions,
@@ -40,14 +23,41 @@ import {
 	loadClosedPositionsSnapshot,
 	saveClosedPositionsSnapshot,
 } from '@/services/closedPositionsIdb'
-import { isLpLazyClosedEnabled } from '@/services/lpFeatureFlags'
-import { getLendingPositions } from '@/services/lendingService'
-import { getNaviPositions, EMPTY_NAVI_SNAP } from '@/services/naviService'
-import { getSuilendPositions, EMPTY_SUILEND_SNAP } from '@/services/suilendService'
-import { getScallopPositions, EMPTY_SCALLOP_SNAP } from '@/services/scallopLendingService'
-import { getCurrentPositions, EMPTY_CURRENT_SNAP } from '@/services/currentService'
-import { getAftermathFarmsPositions } from '@/services/aftermathService'
-import { scanUnsupportedInventory } from '@/services/unsupportedLpService'
+import {
+	EMPTY_CURRENT_SNAP,
+	EMPTY_NAVI_SNAP,
+	EMPTY_SCALLOP_SNAP,
+	EMPTY_SUILEND_SNAP,
+} from '@/services/lendingEmptySnaps'
+import {
+	invalidateAllAdapterCaches,
+	ensureLpWalletScanSession,
+	enrichAllBluefinOpenPositions,
+	enrichBluefinOpenPositionWithEvents,
+	getLendingPositions,
+	getNaviPositions,
+	getCurrentPositions,
+	getSuilendPositions,
+	getScallopPositions,
+	getMomentumPositions,
+	getBluefinSpotPositions,
+	hydrateBluefinUnclaimedBatch,
+	getCetusPositions,
+	getCetusDlmmPositions,
+	getCetusVaultPositions,
+	getHaedalVaultPositions,
+	getHaedalLendingVaultPositions,
+	getCurrentMultiplyVaultPositions,
+	enrichAllCetusOpenPositions,
+	enrichHaedalVaultPositions,
+	getTurbosPositions,
+	scanTurbosPositionEvents,
+	invalidateCetusEventCache,
+	getAftermathFarmsPositions,
+	scanUnsupportedInventory,
+	fetchClosedFromAdapters,
+	getClosedPositions,
+} from '@/store/appStoreLoaders'
 import { classifyAllBalances, sumVisibleWalletUSD } from '@/services/tokenClassifier'
 import { TURBOS_ENRICH_CONCURRENCY } from '@/utils/constants'
 import { mapPool } from '@/utils/concurrency'
