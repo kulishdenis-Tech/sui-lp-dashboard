@@ -61,10 +61,13 @@ export function buildPortfolioState(
 	wallet: string,
 	loaded: { full: PortfolioSnapshotResult; positions: OpenPosition[] },
 	now = Date.now(),
+	/** Accept an incomplete load (flagged lpInventoryIncomplete) — used only when no saved state exists yet. */
+	allowIncomplete = false,
 ): PortfolioStateSnapshot | null {
 	const { full, positions } = loaded
 	const raw = full.raw
-	if (!raw || full.incomplete || !full.snapshot) return null
+	if (!raw || !full.snapshot) return null
+	if (full.incomplete && !allowIncomplete) return null
 
 	const books: LendingSnapshot[] = [
 		raw.lending,
@@ -104,7 +107,15 @@ export function buildPortfolioState(
 		scallopSnapshot: raw.scallop,
 		lendingLastUpdated: now,
 		netWorth: computeNetWorth(raw.tokenBalances, positions, merged, raw.walletVisibleUSD),
-		lpInventoryIncomplete: false,
-		lpInventoryIncompleteReason: null,
+		lpInventoryIncomplete: full.incomplete,
+		lpInventoryIncompleteReason: full.incomplete ? 'worker: partial load' : null,
 	}
+}
+
+/** Why buildPortfolioState would return null (for worker logs). */
+export function portfolioStateSkipReason(full: PortfolioSnapshotResult): string | null {
+	if (!full.raw) return 'no raw'
+	if (!full.snapshot) return 'no snapshot'
+	if (full.incomplete) return 'incomplete'
+	return null
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.22
+
+- Worker: seed `portfolio-state-cache.json` from a partial load when no saved state exists (flagged incomplete) and log why a state write is skipped; fixes `/api/portfolio-state` 404.
+
 ## 2.5.21
 
 - Idle prefetch: after the first screen, tab/route chunks (Balance, LP, Lending, Activity, Position detail) load in idle time (production only; skipped on Save-Data / 2g) so tab switches are instant and the Service Worker caches them for the next open.

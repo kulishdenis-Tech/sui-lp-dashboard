@@ -10,6 +10,7 @@ import {
 } from '../src/services/server/overviewCache.ts'
 import {
 	portfolioStateCachePath,
+	portfolioStateSkipReason,
 	readPortfolioStateCache,
 	writePortfolioStateCache,
 	buildPortfolioState,
@@ -65,9 +66,12 @@ async function refreshWallet(wallet, cache) {
 		if (loaded) {
 			// Full-state persistence is best effort: it must never block the overview update.
 			try {
-				const state = buildPortfolioState(wallet, loaded)
-				if (state) {
-					const stateCache = readPortfolioStateCache(stateFile)
+				const stateCache = readPortfolioStateCache(stateFile)
+				// Incomplete loads never overwrite a saved state, but do seed one when none exists.
+				const state = buildPortfolioState(wallet, loaded, Date.now(), !stateCache.wallets[wallet.toLowerCase()])
+				if (!state) {
+					console.log(`[worker] ${short(wallet)} portfolio-state skipped: ${portfolioStateSkipReason(loaded.full)}`)
+				} else {
 					stateCache.wallets[wallet] = state
 					stateCache.updatedAt = Date.now()
 					writePortfolioStateCache(stateFile, stateCache)
