@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.1
+
+- Balance tab (desktop and mobile): tokens without a price (e.g. SWETH "unpriced") now go to Hidden Tokens instead of the main table.
+- LP tab (desktop and mobile): the "Not tracked yet" section is collapsed by default, with an Expand/Collapse button on the right.
+
 ## 2.9.0
 
 - Telegram LP range events: "🔴 LP out of range ↓/↑" and "🟢 LP back in range" with pair, position value in USD, range, price (and % beyond the range), the real transition time (Kyiv) and how long the previous state lasted. 5 min debounce (`ALERT_OOR_MINUTES`) against flapping; the first run seeds silently; a position that disappears (closed / emptied) is reported once as "🏁 LP closed". Replaces the earlier out-of-range alert.

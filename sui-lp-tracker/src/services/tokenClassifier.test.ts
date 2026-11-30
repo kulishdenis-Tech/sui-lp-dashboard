@@ -80,7 +80,7 @@ describe('tokenClassifier', () => {
 		expect(c.reason).toBe('cetus_vault_lp')
 	})
 
-	it('keeps verified tokens without price in mainVerified bucket', () => {
+	it('moves verified tokens without price to hidden bucket', () => {
 		const row: ClassifiedTokenBalance = {
 			...balance({ coinType: '0x2::sui::SUI', symbol: 'SUI' }),
 			classification: {
@@ -90,7 +90,7 @@ describe('tokenClassifier', () => {
 			},
 		}
 		const bucket = sortClassifiedTokenBalances([row])
-		expect(bucket.mainVerified).toHaveLength(1)
-		expect(bucket.hidden).toHaveLength(0)
+		expect(bucket.mainVerified).toHaveLength(0)
+		expect(bucket.hidden).toHaveLength(1)
 	})
 })
