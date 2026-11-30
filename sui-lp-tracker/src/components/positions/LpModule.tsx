@@ -33,6 +33,7 @@ export function LpModule() {
 		(location.state as { lpView?: LpView } | null)?.lpView ?? 'open',
 	)
 
+	const [showUntracked, setShowUntracked] = useState(false)
 	const [hideEmpty, setHideEmpty] = useState<boolean>(() => {
 		try {
 			return window.localStorage.getItem('lp.hideEmpty') === '1'
@@ -264,20 +265,34 @@ export function LpModule() {
 
 					{filter === 'all' && unsupportedGroups.length > 0 ? (
 						<div className="mt-6">
-							<h2 className="mb-2 text-sm font-medium uppercase tracking-wider text-slate-500">
-								Not tracked yet
-							</h2>
-							<p className="mb-2 text-xs text-slate-500">
-								Objects in this wallet that are not priced or included in totals.
-							</p>
-							<ul className="space-y-1 text-sm text-slate-300">
-								{unsupportedGroups.map((g) => (
-									<li key={g.typeLabel}>
-										{g.count}× {g.typeLabel}
-										<span className="text-slate-500"> — {describeUnsupportedType(g.typeLabel)}</span>
-									</li>
-								))}
-							</ul>
+							<div className="flex items-center justify-between">
+								<h2 className="text-sm font-medium uppercase tracking-wider text-slate-500">
+									Not tracked yet
+								</h2>
+								<button
+									type="button"
+									onClick={() => setShowUntracked((v) => !v)}
+									aria-expanded={showUntracked}
+									className="rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-400 hover:text-slate-200"
+								>
+									{showUntracked ? 'Collapse' : 'Expand'}
+								</button>
+							</div>
+							{showUntracked ? (
+								<>
+									<p className="mb-2 mt-2 text-xs text-slate-500">
+										Objects in this wallet that are not priced or included in totals.
+									</p>
+									<ul className="space-y-1 text-sm text-slate-300">
+										{unsupportedGroups.map((g) => (
+											<li key={g.typeLabel}>
+												{g.count}× {g.typeLabel}
+												<span className="text-slate-500"> — {describeUnsupportedType(g.typeLabel)}</span>
+											</li>
+										))}
+									</ul>
+								</>
+							) : null}
 						</div>
 					) : null}
 

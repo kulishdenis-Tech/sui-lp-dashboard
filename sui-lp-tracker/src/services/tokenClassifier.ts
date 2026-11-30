@@ -182,12 +182,9 @@ export function sortClassifiedTokenBalances(
 		const hasPrice =
 			t.priceUSD != null && Number.isFinite(t.priceUSD) && isSaneWalletValue(t)
 
+		// Без ціни (unpriced) — завжди в Hidden, незалежно від verified/unverified.
 		if (!hasPrice) {
-			if (c.status === 'verified') {
-				mainVerified.push(t)
-			} else {
-				hidden.push(t)
-			}
+			hidden.push(t)
 			continue
 		}
 

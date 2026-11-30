@@ -98,6 +98,7 @@ export function LpPage() {
 	const setFilter = useAppStore((s) => s.setProtocolFilter)
 	const [view, setView] = useState<View>('open')
 	const [showEmpty, setShowEmpty] = useState(false)
+	const [showUntracked, setShowUntracked] = useState(false)
 
 	const openDigestByPosId = useLpLiveEnrichment(address, open, isLoading)
 	useClosedPositionsLoader(view === 'closed', address, closed, isLoadingClosed)
@@ -281,11 +282,24 @@ export function LpPage() {
 					)}
 					{filter === 'all' && unsupportedGroups.length > 0 ? (
 						<div className={`${card} space-y-1 px-3 py-2 text-sm text-slate-300`}>
-							{unsupportedGroups.map((g) => (
-								<p key={g.typeLabel}>
-									{g.count}× {g.typeLabel} — {describeUnsupportedType(g.typeLabel)}
-								</p>
-							))}
+							<div className="flex items-center justify-between">
+								<p className="text-xs uppercase tracking-wider text-slate-500">Not tracked yet</p>
+								<button
+									type="button"
+									onClick={() => setShowUntracked((v) => !v)}
+									aria-expanded={showUntracked}
+									className="rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-400"
+								>
+									{showUntracked ? 'Collapse' : 'Expand'}
+								</button>
+							</div>
+							{showUntracked
+								? unsupportedGroups.map((g) => (
+										<p key={g.typeLabel}>
+											{g.count}× {g.typeLabel} — {describeUnsupportedType(g.typeLabel)}
+										</p>
+									))
+								: null}
 						</div>
 					) : null}
 					{filter === 'all' && stakingRows.length > 0 ? (
