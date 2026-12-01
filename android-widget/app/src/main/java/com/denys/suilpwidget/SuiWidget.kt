@@ -48,7 +48,9 @@ class SuiWidget : GlanceAppWidget() {
     @Composable
     private fun Content(d: JSONObject?, err: String?, fetchedAt: Long) {
         val large = LocalSize.current.width >= LARGE.width && LocalSize.current.height >= LARGE.height
-        val open = actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.baseUrl(LocalContext.current))))
+        val ctx = LocalContext.current
+        val app = Store.findApp(ctx, Store.appLabel(ctx))
+        val open = if (app != null) actionStartActivity(app) else actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.baseUrl(ctx))))
         Column(
             modifier = GlanceModifier.fillMaxSize().background(BG).padding(10.dp).clickable(open),
             verticalAlignment = Alignment.CenterVertically,
