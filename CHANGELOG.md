@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.1
+
+- `/api/widget` now sums all wallets by default (`?wallet=all`); `?wallet=0x…` still returns a single wallet. Android widget gets a separate 4×2 entry in the widget picker.
+
 ## 2.10.0
 
 - New `GET /api/widget[?wallet=0x…]`: a tiny (~400 B) summary for a phone home-screen widget: net worth, 24h change, lowest lending HF, LP in/near/out of range, unclaimed rewards and 24h earned. Built from the worker's earnings log (no RPC, no secrets).

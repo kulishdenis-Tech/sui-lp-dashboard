@@ -2,10 +2,10 @@ import type { VercelReq, VercelRes } from './_lib/httpRequest.js'
 import { q } from './_lib/httpRequest.js'
 import { overviewCachePath } from '@/services/server/overviewCache'
 import { earningsLogPath, readEarningsLog } from '@/services/server/earningsLog'
-import { buildWidgetPayload } from '@/services/server/widgetPayload'
+import { buildWidgetPayload, mergeWidgetPayloads } from '@/services/server/widgetPayload'
 
 /**
- * GET /api/widget[?wallet=0x…]
+ * GET /api/widget[?wallet=0x…|all]
  * Tiny summary for a phone home-screen widget (net worth, 24h change, lowest HF, LP out of
  * range, unclaimed). Built from the worker's earnings log — no RPC, no secrets, ~400 bytes.
  */
@@ -16,9 +16,12 @@ export default function handler(req: VercelReq, res: VercelRes) {
 	}
 	const log = readEarningsLog(earningsLogPath(overviewCachePath()))
 	const wanted = q(req.query.wallet).trim().toLowerCase()
-	const wallets = Object.keys(log.wallets)
-	const wallet = wanted || wallets.find((w) => (log.wallets[w]?.length ?? 0) > 0) || ''
-	const payload = buildWidgetPayload(log.wallets[wallet] ?? [], Date.now())
+	const now = Date.now()
+	// Default (no ?wallet=) → all wallets summed; ?wallet=0x… → that wallet only.
+	const keys = wanted && wanted !== 'all' ? [wanted] : Object.keys(log.wallets)
+	const payload = mergeWidgetPayloads(
+		keys.map((k) => buildWidgetPayload(log.wallets[k] ?? [], now)).filter((p): p is NonNullable<typeof p> => p != null),
+	)
 	if (!payload) {
 		res.status(404).json({ error: 'no data yet' })
 		return
