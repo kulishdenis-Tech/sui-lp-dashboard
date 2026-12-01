@@ -4,7 +4,7 @@ import { hydratePortfolioFromCache, useAppStore } from '@/store/appStore'
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000 // 5 min — aligns with spot-price mem-cache TTL
 /** Returning to the tab/app after this long triggers an immediate refresh. */
-const RESUME_REFRESH_MS = 2 * 60 * 1000
+const RESUME_REFRESH_MS = 30 * 1000
 
 /** Loads balances + positions + lending after wallet connection, then auto-refreshes every 5 min. */
 export function PortfolioDataLoader() {
@@ -40,6 +40,7 @@ export function PortfolioDataLoader() {
 			if (Date.now() - lastLoadAt >= RESUME_REFRESH_MS) load()
 		}
 		document.addEventListener('visibilitychange', onVisible)
+		window.addEventListener('pageshow', onVisible)
 
 		// Auto-refresh every 5 min (no forced price refresh — let the 5-min cache expire naturally)
 		intervalRef.current = setInterval(load, AUTO_REFRESH_MS)
@@ -47,6 +48,7 @@ export function PortfolioDataLoader() {
 		return () => {
 			cancelled = true
 			document.removeEventListener('visibilitychange', onVisible)
+			window.removeEventListener('pageshow', onVisible)
 			if (intervalRef.current != null) {
 				clearInterval(intervalRef.current)
 				intervalRef.current = null

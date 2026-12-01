@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.2
+
+- Opening the installed app (PWA) no longer shows stale 24h / 7d / 30d value changes until you pull to refresh: the deltas now use the live portfolio value as the newest point (instead of the last saved hourly snapshot), the history series is refetched whenever the app comes back to the foreground, and the data reload on resume starts after 30 s away (was 2 min) and also on `pageshow`.
+
 ## 2.9.1
 
 - Balance tab (desktop and mobile): tokens without a price (e.g. SWETH "unpriced") now go to Hidden Tokens instead of the main table.

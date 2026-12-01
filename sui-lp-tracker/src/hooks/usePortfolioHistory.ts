@@ -199,6 +199,24 @@ export function usePortfolioHistory(): PortfolioHistoryResult {
 		})
 	}, [walletAddr, loadHistory])
 
+	// Back to the app (PWA from home screen / tab switch): refetch the series quietly.
+	useEffect(() => {
+		if (!walletAddr) return
+		let last = Date.now()
+		const refresh = () => {
+			if (document.visibilityState !== 'visible') return
+			if (Date.now() - last < 20_000) return
+			last = Date.now()
+			void loadHistory(walletAddr, rangeRef.current, true)
+		}
+		document.addEventListener('visibilitychange', refresh)
+		window.addEventListener('pageshow', refresh)
+		return () => {
+			document.removeEventListener('visibilitychange', refresh)
+			window.removeEventListener('pageshow', refresh)
+		}
+	}, [walletAddr, loadHistory])
+
 	const reload = useCallback(() => {
 		if (!walletAddrRef.current) return
 		const soft = loadedAddrRef.current === walletAddrRef.current && allSnapshotsRef.current.length > 0
