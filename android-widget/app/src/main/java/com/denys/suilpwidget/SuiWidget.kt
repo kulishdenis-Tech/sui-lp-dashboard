@@ -16,6 +16,7 @@ import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
