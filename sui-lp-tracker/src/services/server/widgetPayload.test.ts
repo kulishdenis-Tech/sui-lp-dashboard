@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildWidgetPayload } from '@/services/server/widgetPayload'
+import { buildWidgetPayload, mergeWidgetPayloads, type WidgetPayload } from '@/services/server/widgetPayload'
 import type { EarningsSample } from '@/services/server/earningsLog'
 
 const H = 3_600_000
@@ -42,5 +42,20 @@ describe('buildWidgetPayload', () => {
 	it('delta24 is null with no reference near 24h ago', () => {
 		const p = buildWidgetPayload([sample(now - 5 * H, 100), sample(now - 60_000, 110)], now)!
 		expect(p.delta24).toBeNull()
+	})
+})
+
+describe('mergeWidgetPayloads', () => {
+	it('sums wallets and takes the lowest HF', () => {
+		const mk = (net: number, abs: number, hf: number | null): WidgetPayload => ({
+			v: 1, updatedAt: 1, net, delta24: { abs, pct: 0 },
+			minHf: hf == null ? null : { label: 'x', hf }, lp: { total: 1, out: 1, near: 0 }, unclaimed: 1, earned24: 2,
+		})
+		const m = mergeWidgetPayloads([mk(1000, 100, 1.5), mk(500, -50, 1.2)])!
+		expect(m.net).toBe(1500)
+		expect(m.delta24).toEqual({ abs: 50, pct: 3.45 })
+		expect(m.minHf?.hf).toBe(1.2)
+		expect(m.lp.out).toBe(2)
+		expect(m.earned24).toBe(4)
 	})
 })

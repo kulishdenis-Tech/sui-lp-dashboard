@@ -105,3 +105,13 @@ class SuiWidgetReceiver : GlanceAppWidgetReceiver() {
         RefreshWorker.now(context)
     }
 }
+
+class SuiWidgetLargeReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = SuiWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        RefreshWorker.schedule(context)
+        RefreshWorker.now(context)
+    }
+}

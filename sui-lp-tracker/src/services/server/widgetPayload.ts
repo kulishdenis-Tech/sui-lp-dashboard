@@ -62,3 +62,37 @@ export function buildWidgetPayload(list: readonly EarningsSample[], now: number)
 		earned24,
 	}
 }
+
+/** Sum of several wallets' payloads: totals add up, HF is the lowest, 24h change adds where known. */
+export function mergeWidgetPayloads(list: readonly WidgetPayload[]): WidgetPayload | null {
+	if (list.length === 0) return null
+	if (list.length === 1) return list[0]
+	let dAbs = 0
+	let dPrev = 0
+	let hasDelta = false
+	let minHf: WidgetPayload['minHf'] = null
+	let earned: number | null = null
+	for (const p of list) {
+		if (p.delta24) {
+			hasDelta = true
+			dAbs += p.delta24.abs
+			dPrev += p.net - p.delta24.abs
+		}
+		if (p.minHf && (!minHf || p.minHf.hf < minHf.hf)) minHf = p.minHf
+		if (p.earned24 != null) earned = (earned ?? 0) + p.earned24
+	}
+	return {
+		v: 1,
+		updatedAt: Math.min(...list.map((p) => p.updatedAt)),
+		net: r2(list.reduce((a, p) => a + p.net, 0)),
+		delta24: hasDelta && dPrev > 0 ? { abs: r2(dAbs), pct: r2((dAbs / dPrev) * 100) } : null,
+		minHf,
+		lp: {
+			total: list.reduce((a, p) => a + p.lp.total, 0),
+			out: list.reduce((a, p) => a + p.lp.out, 0),
+			near: list.reduce((a, p) => a + p.lp.near, 0),
+		},
+		unclaimed: r2(list.reduce((a, p) => a + p.unclaimed, 0)),
+		earned24: earned == null ? null : r2(earned),
+	}
+}
