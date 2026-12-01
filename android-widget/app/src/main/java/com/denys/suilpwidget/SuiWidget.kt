@@ -26,6 +26,7 @@ private val FG = Color(0xFFE8EDF3)
 private val MUTED = Color(0xFF8A94A3)
 private val GREEN = Color(0xFF3DDC84)
 private val RED = Color(0xFFFF5C5C)
+private val DIVIDER = Color(0xFF2A313C)
 private val AMBER = Color(0xFFFFB84D)
 
 private val SMALL = DpSize(110.dp, 40.dp)
@@ -52,13 +53,13 @@ class SuiWidget : GlanceAppWidget() {
         val app = Store.findApp(ctx, Store.appLabel(ctx))
         val launch = app?.let { ctx.packageManager.getLaunchIntentForPackage(it.packageName) }
         val open = if (launch != null) actionStartActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) else actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.baseUrl(ctx))))
-        Column(
-            modifier = GlanceModifier.fillMaxSize().background(BG).padding(10.dp).clickable(open),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = GlanceModifier.fillMaxSize().background(BG).padding(12.dp).clickable(open),
+            contentAlignment = Alignment.CenterStart,
         ) {
             if (d == null) {
                 Text(err?.let { "Offline: $it" } ?: "Loading…", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
-                return@Column
+                return@Box
             }
             val net = d.optDouble("net", 0.0)
             val d24 = d.optJSONObject("delta24")
@@ -66,36 +67,59 @@ class SuiWidget : GlanceAppWidget() {
             val pct24 = d24?.optDouble("pct", 0.0)
             val c24 = if ((abs24 ?: 0.0) >= 0) GREEN else RED
             val stale = err != null || System.currentTimeMillis() - fetchedAt > 60 * 60 * 1000
+            val title = "Net worth" + if (stale) " · stale" else ""
+            val titleColor = if (stale) AMBER else MUTED
 
-            Text("Net worth" + if (stale) " · stale" else "", style = TextStyle(color = ColorProvider(if (stale) AMBER else MUTED), fontSize = 11.sp))
-            Text(usd(net), style = TextStyle(color = ColorProvider(FG), fontSize = if (large) 28.sp else 22.sp, fontWeight = FontWeight.Bold))
-            if (abs24 != null && pct24 != null) {
-                Text("24h ${signedUsd(abs24)} (${signedPct(pct24)})", style = TextStyle(color = ColorProvider(c24), fontSize = 13.sp, fontWeight = FontWeight.Medium))
-            } else {
-                Text("24h —", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
+            val hf = d.optJSONObject("minHf")
+            val lp = d.optJSONObject("lp")
+            val out = lp?.optInt("out", 0) ?: 0
+            val inRange = ((lp?.optInt("total", 0) ?: 0) - out).coerceAtLeast(0)
+            val hfVal = hf?.optDouble("hf")
+            val hfColor = if (hfVal == null) MUTED else if (hfVal < 1.3) RED else if (hfVal < 1.6) AMBER else GREEN
+
+            @Composable
+            fun badge() {
+                if (abs24 != null && pct24 != null) {
+                    Box(modifier = GlanceModifier.background(ColorProvider(c24.copy(alpha = 0.18f))).cornerRadius(8.dp).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text("${signedUsd(abs24)} · ${signedPct(pct24).trimStart('+', '-')}", style = TextStyle(color = ColorProvider(c24), fontSize = 12.sp, fontWeight = FontWeight.Medium))
+                    }
+                } else {
+                    Text("24h —", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
+                }
             }
-            if (large) {
-                Spacer(GlanceModifier.height(8.dp))
-                Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    val hf = d.optJSONObject("minHf")
-                    Cell("Min HF", hf?.let { String.format(Locale.US, "%.2f", it.optDouble("hf")) } ?: "—",
-                        hf?.let { if (it.optDouble("hf") < 1.3) RED else if (it.optDouble("hf") < 1.6) AMBER else GREEN } ?: MUTED)
-                    val lp = d.optJSONObject("lp")
-                    val out = lp?.optInt("out", 0) ?: 0
-                    val near = lp?.optInt("near", 0) ?: 0
-                    val inRange = ((lp?.optInt("total", 0) ?: 0) - out - near).coerceAtLeast(0)
-                    Cell("LP in/near/out", "$inRange / $near / $out", if (out > 0) RED else if (near > 0) AMBER else GREEN)
-                    Cell("Unclaimed", usd(d.optDouble("unclaimed", 0.0)), FG)
+
+            if (!large) {
+                Column {
+                    Text(title, style = TextStyle(color = ColorProvider(titleColor), fontSize = 11.sp))
+                    Text(usd(net), style = TextStyle(color = ColorProvider(FG), fontSize = 22.sp, fontWeight = FontWeight.Bold))
+                    badge()
+                }
+            } else {
+                Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {
+                        Text(title, style = TextStyle(color = ColorProvider(titleColor), fontSize = 11.sp))
+                        Text(usd(net), style = TextStyle(color = ColorProvider(FG), fontSize = 26.sp, fontWeight = FontWeight.Bold))
+                        Spacer(GlanceModifier.height(4.dp))
+                        badge()
+                    }
+                    Box(modifier = GlanceModifier.width(1.dp).fillMaxHeight().background(ColorProvider(DIVIDER))) {}
+                    Spacer(GlanceModifier.width(12.dp))
+                    Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                        Line("Min HF", hfVal?.let { String.format(Locale.US, "%.2f", it) } ?: "—", hfColor)
+                        Line("In range", "$inRange", GREEN)
+                        Line("Out of range", "$out", if (out > 0) RED else MUTED)
+                        Line("Unclaimed", usd(d.optDouble("unclaimed", 0.0)), FG)
+                    }
                 }
             }
         }
     }
 
     @Composable
-    private fun RowScope.Cell(label: String, value: String, color: Color) {
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(label, style = TextStyle(color = ColorProvider(MUTED), fontSize = 10.sp))
-            Text(value, style = TextStyle(color = ColorProvider(color), fontSize = 14.sp, fontWeight = FontWeight.Bold))
+    private fun Line(label: String, value: String, color: Color) {
+        Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+            Text(value, style = TextStyle(color = ColorProvider(color), fontSize = 13.sp, fontWeight = FontWeight.Bold))
         }
     }
 }
