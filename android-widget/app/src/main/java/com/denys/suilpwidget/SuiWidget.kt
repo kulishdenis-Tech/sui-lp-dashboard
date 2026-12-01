@@ -50,7 +50,7 @@ class SuiWidget : GlanceAppWidget() {
         val large = LocalSize.current.width >= LARGE.width && LocalSize.current.height >= LARGE.height
         val ctx = LocalContext.current
         val app = Store.findApp(ctx, Store.appLabel(ctx))
-        val open = if (app != null) actionStartActivity(app) else actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.baseUrl(ctx))))
+        val open = if (app != null) actionStartActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.baseUrl(ctx))))
         Column(
             modifier = GlanceModifier.fillMaxSize().background(BG).padding(10.dp).clickable(open),
             verticalAlignment = Alignment.CenterVertically,
