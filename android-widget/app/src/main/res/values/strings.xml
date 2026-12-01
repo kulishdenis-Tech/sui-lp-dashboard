@@ -1,4 +1,4 @@
 <resources>
     <string name="widget_description_small">SuiLP 2×1: net worth + 24h change</string>
-    <string name="widget_description_large">SuiLP 4×2: net worth, 24h, min HF, LP range, unclaimed</string>
+    <string name="widget_description_large">SuiLP 4×1: net worth, 24h, min HF, LP range, unclaimed</string>
 </resources>
