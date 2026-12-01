@@ -27,7 +27,7 @@ class MainActivity : Activity() {
                 Store.saveSettings(this@MainActivity, url.text.toString(), wallet.text.toString(), appName.text.toString())
                 RefreshWorker.schedule(this@MainActivity)
                 RefreshWorker.now(this@MainActivity)
-                status.text = "Saved. Widget refreshes in a few seconds."
+                status.text = "Saved. Widget refreshes in a few seconds.\n" + Store.describeApp(this@MainActivity, appName.text.toString())
             }
         }
         root.addView(TextView(this).apply { text = "SuiLP Widget"; setTextColor(Color.WHITE); textSize = 22f })
