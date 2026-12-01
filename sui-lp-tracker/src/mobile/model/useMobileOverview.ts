@@ -6,6 +6,8 @@ import { getEffectiveWalletAddress } from '@/utils/walletAddress'
 import { isNativeSuiCoinType } from '@/utils/suiCoinType'
 import { isChartableSnapshot } from '@/utils/snapshotCompleteness'
 import { usePortfolioHistory } from '@/hooks/usePortfolioHistory'
+import { useLiveSnapshot } from '@/hooks/useLiveSnapshot'
+import { withLiveEndpoint } from '@/utils/liveSnapshot'
 import {
 	analyzeValueChangeForRange,
 	buildOverviewKpis,
@@ -66,13 +68,18 @@ export function useMobileOverview() {
 		[s.netWorth, s.openPositions, s.tokenBalances, s.lendingSnapshot, s.naviSnapshot, s.currentSnapshot, s.positionEvents, walletAddr],
 	)
 
+	const liveSnapshot = useLiveSnapshot(walletAddr)
 	const chartableAll = useMemo(
 		() => history.allSnapshots.filter((x) => isChartableSnapshot(x)),
 		[history.allSnapshots],
 	)
-	const delta24h = useMemo(() => analyzeValueChangeForRange(chartableAll, '24h'), [chartableAll])
-	const delta7d = useMemo(() => analyzeValueChangeForRange(chartableAll, '7d'), [chartableAll])
-	const delta30d = useMemo(() => analyzeValueChangeForRange(chartableAll, '30d'), [chartableAll])
+	const deltaSeries = useMemo(
+		() => withLiveEndpoint(chartableAll, liveSnapshot),
+		[chartableAll, liveSnapshot],
+	)
+	const delta24h = useMemo(() => analyzeValueChangeForRange(deltaSeries, '24h'), [deltaSeries])
+	const delta7d = useMemo(() => analyzeValueChangeForRange(deltaSeries, '7d'), [deltaSeries])
+	const delta30d = useMemo(() => analyzeValueChangeForRange(deltaSeries, '30d'), [deltaSeries])
 	const componentsAvailable = useMemo(
 		() =>
 			chartableAll.filter(

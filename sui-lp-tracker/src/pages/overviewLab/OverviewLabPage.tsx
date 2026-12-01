@@ -10,6 +10,8 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { useAppStore } from '@/store/appStore'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
 import { usePortfolioHistory, type TimeRange } from '@/hooks/usePortfolioHistory'
+import { useLiveSnapshot } from '@/hooks/useLiveSnapshot'
+import { withLiveEndpoint } from '@/utils/liveSnapshot'
 import { getEffectiveWalletAddress } from '@/utils/walletAddress'
 import {
 	CURRENT_LENDING_HF_THRESHOLDS,
@@ -438,9 +440,14 @@ export function OverviewLabPage() {
 		() => allSnapshots.filter((s) => isChartableSnapshot(s)),
 		[allSnapshots],
 	)
-	const delta24h = useMemo(() => analyzeValueChangeForRange(chartableAll, '24h'), [chartableAll])
-	const delta7d = useMemo(() => analyzeValueChangeForRange(chartableAll, '7d'), [chartableAll])
-	const delta30d = useMemo(() => analyzeValueChangeForRange(chartableAll, '30d'), [chartableAll])
+	const liveSnapshot = useLiveSnapshot(walletAddr)
+	const deltaSeries = useMemo(
+		() => withLiveEndpoint(chartableAll, liveSnapshot),
+		[chartableAll, liveSnapshot],
+	)
+	const delta24h = useMemo(() => analyzeValueChangeForRange(deltaSeries, '24h'), [deltaSeries])
+	const delta7d = useMemo(() => analyzeValueChangeForRange(deltaSeries, '7d'), [deltaSeries])
+	const delta30d = useMemo(() => analyzeValueChangeForRange(deltaSeries, '30d'), [deltaSeries])
 	const componentsAvailable = useMemo(() => {
 		const usable = chartableAll.filter(
 			(s) =>
