@@ -1,0 +1,106 @@
+package com.denys.suilpwidget
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.*
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.*
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.layout.*
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
+
+private val BG = Color(0xFF12161C)
+private val FG = Color(0xFFE8EDF3)
+private val MUTED = Color(0xFF8A94A3)
+private val GREEN = Color(0xFF3DDC84)
+private val RED = Color(0xFFFF5C5C)
+private val AMBER = Color(0xFFFFB84D)
+
+private val SMALL = DpSize(110.dp, 40.dp)
+private val LARGE = DpSize(250.dp, 110.dp)
+
+fun usd(v: Double): String = String.format(Locale.US, "$%,.0f", v)
+fun signedUsd(v: Double): String = (if (v >= 0) "+" else "-") + String.format(Locale.US, "$%,.0f", abs(v))
+fun signedPct(v: Double): String = (if (v >= 0) "+" else "-") + String.format(Locale.US, "%.2f%%", abs(v))
+
+class SuiWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(setOf(SMALL, LARGE))
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val data = Store.data(context)
+        val err = Store.error(context)
+        val at = Store.fetchedAt(context)
+        provideContent { Content(data, err, at) }
+    }
+
+    @Composable
+    private fun Content(d: JSONObject?, err: String?, fetchedAt: Long) {
+        val large = LocalSize.current.width >= LARGE.width && LocalSize.current.height >= LARGE.height
+        val open = actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.baseUrl(LocalContext.current))))
+        Column(
+            modifier = GlanceModifier.fillMaxSize().background(BG).padding(10.dp).clickable(open),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (d == null) {
+                Text(err?.let { "Offline: $it" } ?: "Loading…", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                return@Column
+            }
+            val net = d.optDouble("net", 0.0)
+            val d24 = d.optJSONObject("delta24")
+            val abs24 = d24?.optDouble("abs", 0.0)
+            val pct24 = d24?.optDouble("pct", 0.0)
+            val c24 = if ((abs24 ?: 0.0) >= 0) GREEN else RED
+            val stale = err != null || System.currentTimeMillis() - fetchedAt > 60 * 60 * 1000
+
+            Text("Net worth" + if (stale) " · stale" else "", style = TextStyle(color = ColorProvider(if (stale) AMBER else MUTED), fontSize = 11.sp))
+            Text(usd(net), style = TextStyle(color = ColorProvider(FG), fontSize = if (large) 28.sp else 22.sp, fontWeight = FontWeight.Bold))
+            if (abs24 != null && pct24 != null) {
+                Text("24h ${signedUsd(abs24)} (${signedPct(pct24)})", style = TextStyle(color = ColorProvider(c24), fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            } else {
+                Text("24h —", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
+            }
+            if (large) {
+                Spacer(GlanceModifier.height(8.dp))
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    val hf = d.optJSONObject("minHf")
+                    Cell("Min HF", hf?.let { String.format(Locale.US, "%.2f", it.optDouble("hf")) } ?: "—",
+                        hf?.let { if (it.optDouble("hf") < 1.3) RED else if (it.optDouble("hf") < 1.6) AMBER else GREEN } ?: MUTED)
+                    val lp = d.optJSONObject("lp")
+                    val out = lp?.optInt("out", 0) ?: 0
+                    val near = lp?.optInt("near", 0) ?: 0
+                    Cell("LP out/near", "$out / $near", if (out > 0) RED else if (near > 0) AMBER else GREEN)
+                    Cell("Unclaimed", usd(d.optDouble("unclaimed", 0.0)), FG)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun RowScope.Cell(label: String, value: String, color: Color) {
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(label, style = TextStyle(color = ColorProvider(MUTED), fontSize = 10.sp))
+            Text(value, style = TextStyle(color = ColorProvider(color), fontSize = 14.sp, fontWeight = FontWeight.Bold))
+        }
+    }
+}
+
+class SuiWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = SuiWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        RefreshWorker.schedule(context)
+        RefreshWorker.now(context)
+    }
+}
