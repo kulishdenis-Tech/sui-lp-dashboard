@@ -35,4 +35,11 @@ object Store {
         val sui = launchers(c).map { it.loadLabel(c.packageManager).toString() }.filter { it.contains("sui", ignoreCase = true) || it.contains("lp", ignoreCase = true) }
         return "No app named \"$label\" visible to the widget (tap falls back to browser). Similar apps: " + (if (sui.isEmpty()) "none" else sui.joinToString())
     }
+
+    fun saveData(c: Context, json: String) { p(c).edit().putString("data", json).putLong("fetchedAt", System.currentTimeMillis()).apply() }
+    fun saveError(c: Context, msg: String) { p(c).edit().putString("error", msg).apply() }
+    fun clearError(c: Context) { p(c).edit().remove("error").apply() }
+    fun error(c: Context): String? = p(c).getString("error", null)
+    fun data(c: Context): JSONObject? = try { p(c).getString("data", null)?.let { JSONObject(it) } } catch (_: Exception) { null }
+    fun fetchedAt(c: Context): Long = p(c).getLong("fetchedAt", 0L)
 }
