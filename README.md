@@ -54,7 +54,7 @@ set PORT=4173
 npm run serve:prod
 ```
 
-`npm run dev` лишається для розробки з HMR на 5180. Для ноутбука і телефона достатньо bat: він слухає `0.0.0.0:4173`. Бот лишається на `127.0.0.1:5191`, дашборд ходить до нього через `/api/autopilot`. Хешовані `/assets/*` кешуються на рік, `index.html` — `no-cache`. Service worker немає. Після `git pull`: `npm run build:prod` і знову bat.
+`npm run dev` лишається для розробки з HMR на 5180. Для ноутбука і телефона достатньо bat: він слухає `0.0.0.0:4173`. Бот лишається на `127.0.0.1:5191`, дашборд ходить до нього через `/api/autopilot`. Хешовані `/assets/*` кешуються на рік, `index.html` — `no-cache`. Service worker (`public/sw.js`) кешує лише оболонку застосунку, /api/* не чіпає. Після `git pull`: `npm run build:prod` і знову bat.
 
 Bat сам піднімає `npm run worker` (раз на ~90 с пише `_local/overview-cache.json`). `GET /api/overview?wallet=` читає лише цей файл. Адреси: `WORKER_ADDRESSES` або ключі з `_local/wallet-nicknames.json`. Вручну: `npm run worker`.
 
