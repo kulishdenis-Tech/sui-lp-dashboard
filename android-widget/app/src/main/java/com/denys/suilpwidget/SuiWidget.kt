@@ -96,15 +96,17 @@ class SuiWidget : GlanceAppWidget() {
                 }
             } else {
                 Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = GlanceModifier.defaultWeight()) {
-                        Text(title, style = TextStyle(color = ColorProvider(titleColor), fontSize = 11.sp))
-                        Text(usd(net), style = TextStyle(color = ColorProvider(FG), fontSize = 26.sp, fontWeight = FontWeight.Bold))
-                        Spacer(GlanceModifier.height(4.dp))
+                    Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        Text(title, style = TextStyle(color = ColorProvider(titleColor), fontSize = 13.sp))
+                        Spacer(GlanceModifier.defaultWeight())
+                        Text(usd(net), style = TextStyle(color = ColorProvider(FG), fontSize = 32.sp, fontWeight = FontWeight.Bold))
+                        Spacer(GlanceModifier.height(6.dp))
                         badge()
+                        Spacer(GlanceModifier.defaultWeight())
                     }
                     Box(modifier = GlanceModifier.width(1.dp).fillMaxHeight().background(ColorProvider(DIVIDER))) {}
                     Spacer(GlanceModifier.width(12.dp))
-                    Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
                         Line("Min HF", hfVal?.let { String.format(Locale.US, "%.2f", it) } ?: "—", hfColor)
                         Line("In range", "$inRange", GREEN)
                         Line("Out of range", "$out", if (out > 0) RED else MUTED)
@@ -116,10 +118,10 @@ class SuiWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Line(label: String, value: String, color: Color) {
-        Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
-            Text(value, style = TextStyle(color = ColorProvider(color), fontSize = 13.sp, fontWeight = FontWeight.Bold))
+    private fun ColumnScope.Line(label: String, value: String, color: Color) {
+        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = ColorProvider(MUTED), fontSize = 14.sp))
+            Text(value, style = TextStyle(color = ColorProvider(color), fontSize = 16.sp, fontWeight = FontWeight.Bold))
         }
     }
 }
