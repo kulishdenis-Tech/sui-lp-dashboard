@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.0
+
+- New `GET /api/widget[?wallet=0x…]`: a tiny (~400 B) summary for a phone home-screen widget: net worth, 24h change, lowest lending HF, LP in/near/out of range, unclaimed rewards and 24h earned. Built from the worker's earnings log (no RPC, no secrets).
+
 ## 2.9.2
 
 - Opening the installed app (PWA) no longer shows stale 24h / 7d / 30d value changes until you pull to refresh: the deltas now use the live portfolio value as the newest point (instead of the last saved hourly snapshot), the history series is refetched whenever the app comes back to the foreground, and the data reload on resume starts after 30 s away (was 2 min) and also on `pageshow`.

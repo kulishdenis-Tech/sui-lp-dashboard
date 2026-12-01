@@ -36,6 +36,7 @@ export const API_ROUTES: readonly ApiRoute[] = [
 	},
 	{ path: '/api/overview', module: '/api/overview.ts', devAdapter: 'analytics-plugin' },
 	{ path: '/api/portfolio-state', module: '/api/portfolio-state.ts', devAdapter: 'analytics-plugin' },
+	{ path: '/api/widget', module: '/api/widget.ts', devAdapter: 'analytics-plugin' },
 	{ path: '/api/coingecko', module: '/api/coingecko.ts', devAdapter: 'dedicated-plugin' },
 	{ path: '/api/okx', module: '/api/okx.ts', devAdapter: 'dedicated-plugin' },
 	{ path: '/api/pool-quote', module: '/api/pool-quote.ts', devAdapter: 'dedicated-plugin' },
