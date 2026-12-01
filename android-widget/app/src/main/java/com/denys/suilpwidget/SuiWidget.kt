@@ -82,7 +82,8 @@ class SuiWidget : GlanceAppWidget() {
                     val lp = d.optJSONObject("lp")
                     val out = lp?.optInt("out", 0) ?: 0
                     val near = lp?.optInt("near", 0) ?: 0
-                    Cell("LP out/near", "$out / $near", if (out > 0) RED else if (near > 0) AMBER else GREEN)
+                    val inRange = ((lp?.optInt("total", 0) ?: 0) - out - near).coerceAtLeast(0)
+                    Cell("LP in/near/out", "$inRange / $near / $out", if (out > 0) RED else if (near > 0) AMBER else GREEN)
                     Cell("Unclaimed", usd(d.optDouble("unclaimed", 0.0)), FG)
                 }
             }

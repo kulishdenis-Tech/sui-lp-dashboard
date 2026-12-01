@@ -15,14 +15,27 @@ object Store {
             .putString("appLabel", appLabel.trim()).apply()
     }
 
-    /** Finds an installed launcher app (e.g. the Chrome-installed PWA "SUI LP") by its label. */
+    private fun launchers(c: Context) = c.packageManager.queryIntentActivities(
+        android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0
+    ).filter { it.activityInfo.packageName != c.packageName }
+
+    /** Finds an installed launcher app (e.g. the Chrome-installed PWA "Sui LP") by label: exact match first, then "contains". */
     fun findApp(c: Context, label: String): android.content.ComponentName? {
-        if (label.isBlank()) return null
-        val i = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-        return c.packageManager.queryIntentActivities(i, 0)
-            .firstOrNull { it.loadLabel(c.packageManager).toString().equals(label, ignoreCase = true) && it.activityInfo.packageName != c.packageName }
-            ?.let { android.content.ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+        val l = label.trim()
+        if (l.isEmpty()) return null
+        val all = launchers(c).map { it to it.loadLabel(c.packageManager).toString() }
+        val hit = all.firstOrNull { it.second.equals(l, ignoreCase = true) } ?: all.firstOrNull { it.second.contains(l, ignoreCase = true) }
+        return hit?.first?.let { android.content.ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
     }
+
+    /** Human-readable diagnostics for the settings screen. */
+    fun describeApp(c: Context, label: String): String {
+        val found = findApp(c, label)
+        if (found != null) return "Tap opens: ${found.packageName}"
+        val sui = launchers(c).map { it.loadLabel(c.packageManager).toString() }.filter { it.contains("sui", ignoreCase = true) || it.contains("lp", ignoreCase = true) }
+        return "No app named \"$label\" visible to the widget (tap falls back to browser). Similar apps: " + (if (sui.isEmpty()) "none" else sui.joinToString())
+    }
+
     fun saveData(c: Context, json: String) { p(c).edit().putString("data", json).putLong("fetchedAt", System.currentTimeMillis()).apply() }
     fun saveError(c: Context, msg: String) { p(c).edit().putString("error", msg).apply() }
     fun clearError(c: Context) { p(c).edit().remove("error").apply() }
