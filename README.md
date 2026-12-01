@@ -1,10 +1,28 @@
-# SUI Dashboard 2.2.0
+# SUI LP Dashboard
 
-Монорепозиторій: продакшн-збірка трекера на порту **4173** і бот Autopilot на **127.0.0.1:5191**. Браузер відкривається на `http://localhost:4173/`. Кеш Activity і графік в IndexedDB прив’язані до цього origin. Історія LP лежить у Supabase і підхоплюється на новому порту.
+Особистий read-only дашборд для DeFi в мережі Sui: LP-позиції (Cetus та інші), лендінг, баланси гаманців, net worth, зміни за 24h / 7d / 30d, Health Factor, невитребувані винагороди і журнал заробітку. Транзакції дашборд не підписує: усе лише читання.
 
-## Запуск
+Монорепозиторій:
 
-Потрібні Node.js 20+ і npm.
+| Частина | Що це |
+| --- | --- |
+| `sui-lp-tracker/` | Веб-застосунок (React + Vite, PWA) і сервер API: Overview, LP, Activity, Build, Markets, Multiply, advisor, алерти і ранковий brief |
+| `sui-lp-autopilot/` | Бот Autopilot (режим `MONITOR_ONLY`), слухає `127.0.0.1:5191` |
+| `android-widget/` | Віджет на домашній екран Android (Kotlin + Jetpack Glance): net worth, зміна за 24h, Min HF, LP in/out, unclaimed |
+| `deploy/` | systemd-юніти й скрипт автооновлення для домашнього сервера |
+
+## Як це працює в проді
+
+- Сервер (Ubuntu, `/opt/sui-lp-dashboard`) тягне `origin/master` приблизно кожні 10 хвилин (`sui-lp-update.timer`), збирає і перезапускає сервіси. Деталі: [`deploy/README.md`](deploy/README.md).
+- Окремий `worker` раз на ~90 с рахує знімок портфеля й пише кеші в `_local/`. Журнал заробітку, стани алертів і brief теж лежать там.
+- Доступ з телефона і ноутбука через Tailscale: `http://<ім'я>.ts.net:4173/`. Порт бота 5191 назовні не публікується.
+- Бекап `_local/` і даних сервера: restic щоночі, копія на Google Drive.
+- Застосунок встановлюється як PWA. При відкритті він сам підтягує свіжі дані.
+- Віджет бере короткий підсумок з `GET /api/widget` (за замовчуванням сума всіх гаманців, `?wallet=0x…` для одного). APK збирає GitHub Actions: артефакт `suilp-widget-apk` у workflow "Build Android widget".
+
+## Локальний запуск
+
+Потрібні Node.js 20+ і npm (на сервері Node 22). Нижче Windows-варіант; на Linux достатньо `npm install`, `npm run build:prod`, `npm run serve:prod`.
 
 ```bat
 start-SUIdashboard.bat
@@ -36,7 +54,7 @@ set PORT=4173
 npm run serve:prod
 ```
 
-`npm run dev` лишається для розробки з HMR на 5180. Для ноутбука і телефона достатньо bat: він слухає `0.0.0.0:4173`. Бот лишається на `127.0.0.1:5191`, дашборд ходить до нього через `/api/autopilot`. Хешовані `/assets/*` кешуються на рік, `index.html` — `no-cache`. Service worker немає. Після `git pull`: `npm run build:prod` і знову bat.
+`npm run dev` лишається для розробки з HMR на 5180. Для ноутбука і телефона достатньо bat: він слухає `0.0.0.0:4173`. Бот лишається на `127.0.0.1:5191`, дашборд ходить до нього через `/api/autopilot`. Хешовані `/assets/*` кешуються на рік, `index.html` — `no-cache`. Service worker (`public/sw.js`) кешує лише оболонку застосунку, /api/* не чіпає. Після `git pull`: `npm run build:prod` і знову bat.
 
 Bat сам піднімає `npm run worker` (раз на ~90 с пише `_local/overview-cache.json`). `GET /api/overview?wallet=` читає лише цей файл. Адреси: `WORKER_ADDRESSES` або ключі з `_local/wallet-nicknames.json`. Вручну: `npm run worker`.
 
