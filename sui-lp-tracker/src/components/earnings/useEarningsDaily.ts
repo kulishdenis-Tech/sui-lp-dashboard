@@ -7,6 +7,7 @@ export type EarningsDailyRow = {
 	lpRewards: number
 	vault: number
 	lending: number
+	capital: number
 }
 
 type State = { rows: EarningsDailyRow[]; loading: boolean; error: string | null }

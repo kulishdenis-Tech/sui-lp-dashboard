@@ -22,13 +22,14 @@ describe('earningsDaily', () => {
 		])
 	})
 	it('merge keeps old stored days and lets fresh rows win', () => {
-		const old = { day: '2026-11-01', total: 5, lpFees: 5, lpRewards: 0, vault: 0, lending: 0 }
-		const a = { day: '2026-12-01', total: 1, lpFees: 1, lpRewards: 0, vault: 0, lending: 0 }
+		const old = { day: '2026-11-01', total: 5, lpFees: 5, lpRewards: 0, vault: 0, lending: 0, capital: 100 }
+		const a = { day: '2026-12-01', total: 1, lpFees: 1, lpRewards: 0, vault: 0, lending: 0, capital: 100 }
 		const b = { ...a, total: 2, lpFees: 2 }
 		expect(mergeDailyRows([old, a], [b]).map((r) => [r.day, r.total])).toEqual([['2026-11-01', 5], ['2026-12-01', 2]])
 	})
 	it('sums wallets per day', () => {
-		const r = { day: '2026-12-01', total: 1, lpFees: 1, lpRewards: 0, vault: 0, lending: 0 }
+		const r = { day: '2026-12-01', total: 1, lpFees: 1, lpRewards: 0, vault: 0, lending: 0, capital: 100 }
 		expect(sumDailyRows([[r], [r]])[0]!.total).toBe(2)
+		expect(sumDailyRows([[r], [r]])[0]!.capital).toBe(200)
 	})
 })

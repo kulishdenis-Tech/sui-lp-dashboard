@@ -17,6 +17,8 @@ export type DailyRow = {
 	lpRewards: number
 	vault: number
 	lending: number
+	/** Net worth at the end of the day (capital base for % figures); 0 when unknown (older rows). */
+	capital: number
 }
 
 export type EarningsDailyFile = { version: 1; wallets: Record<string, DailyRow[]> }
@@ -77,6 +79,7 @@ export function buildDailyRows(list: readonly EarningsSample[]): DailyRow[] {
 			lpRewards: r2(rep.lpRewards ?? 0),
 			vault: r2(rep.vaultRewards ?? 0),
 			lending: r2(rep.lending?.usd ?? 0),
+			capital: r2(Number.isFinite(last.net) ? last.net : 0),
 		})
 	}
 	return rows
@@ -106,6 +109,7 @@ export function sumDailyRows(lists: readonly (readonly DailyRow[])[]): DailyRow[
 							lpRewards: r2(a.lpRewards + r.lpRewards),
 							vault: r2(a.vault + r.vault),
 							lending: r2(a.lending + r.lending),
+							capital: r2((a.capital ?? 0) + (r.capital ?? 0)),
 						}
 					: { ...r },
 			)
