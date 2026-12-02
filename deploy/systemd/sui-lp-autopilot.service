@@ -1,0 +1,23 @@
+[Unit]
+Description=SUI LP Autopilot bot (MONITOR_ONLY, read-only, loopback :5191)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sui-lp
+WorkingDirectory=/opt/sui-lp-dashboard/sui-lp-autopilot/packages/bot
+Environment=NODE_ENV=production
+Environment=AUTOPILOT_MODE=MONITOR_ONLY
+Environment=API_PORT=5191
+Environment=DATABASE_URL=file:/opt/sui-lp-dashboard/_local/autopilot.db.json
+# Optional bot-only env (RPC overrides). Deliberately NOT the tracker .env — the bot gets no API keys.
+EnvironmentFile=-/opt/sui-lp-dashboard/sui-lp-autopilot/.env
+Nice=10
+NoNewPrivileges=true
+ExecStart=/usr/bin/node ./dist/main.js
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
