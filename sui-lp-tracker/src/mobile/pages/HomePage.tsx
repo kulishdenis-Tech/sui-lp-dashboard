@@ -7,6 +7,7 @@ import { formatUSDAdaptive } from '@/utils/formatting'
 import { riskRowFigures, type OverviewRiskRow } from '@/pages/overviewLab/overviewRisk'
 import type { AttentionItem } from '@/pages/overviewLab/overviewAttention'
 import type { ValueChangeAnalysis } from '@/pages/overviewLab/overviewMetrics'
+import { MoneyFlow } from '@/mobile/ui/MoneyFlow'
 import { useMobileOverview } from '@/mobile/model/useMobileOverview'
 import { formatOverviewAge, useServerOverview } from '@/mobile/model/useServerOverview'
 import {
@@ -294,7 +295,11 @@ export function HomePage() {
 				<p
 					className={`text-4xl font-semibold tabular-nums tracking-tight text-slate-50 ${busy ? 'opacity-60' : ''}`}
 				>
-					{money(nw?.totalNetUSD, hide, busy, cached?.net ?? null)}
+					{!hide && !busy && nw?.totalNetUSD != null && Number.isFinite(nw.totalNetUSD) ? (
+						<MoneyFlow value={nw.totalNetUSD} />
+					) : (
+						money(nw?.totalNetUSD, hide, busy, cached?.net ?? null)
+					)}
 				</p>
 				{overviewAge && busy ? (
 					<p className="text-[11px] text-slate-500">{overviewAge}</p>

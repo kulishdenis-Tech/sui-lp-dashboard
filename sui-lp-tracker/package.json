@@ -39,6 +39,7 @@
     "@mysten/sui": "2.36.0",
     "@mysten/wallet-standard": "^0.22.1",
     "@naviprotocol/lending": "^2.0.12",
+    "@number-flow/react": "^0.6.2",
     "@okxconnect/ui": "^1.9.1",
     "@okxconnect/universal-provider": "^1.9.1",
     "@protobuf-ts/grpc-transport": "^2.11.1",
