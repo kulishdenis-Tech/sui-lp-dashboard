@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.0
+
+- New "Daily earnings" chart (Overview, desktop and mobile): bars per Kyiv day (LP fees + rewards + vault + lending) and a cumulative line, with 7D / 30D / 90D / All periods. Backed by new `GET /api/earnings-daily`; the worker now persists per-day rows in `_local/earnings-daily.json`, so history outlives the earnings log's 35-day window.
+
 ## 2.10.1
 
 - `/api/widget` now sums all wallets by default (`?wallet=all`); `?wallet=0x…` still returns a single wallet. Android widget gets a separate 4×2 entry in the widget picker.

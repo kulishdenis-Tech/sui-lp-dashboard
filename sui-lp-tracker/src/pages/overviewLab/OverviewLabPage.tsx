@@ -60,6 +60,7 @@ import {
 	type ChartMode,
 	type PortfolioChartHandle,
 } from '@/components/portfolioHistory/PortfolioChart'
+import { EarningsDailyChart } from '@/components/earnings/EarningsDailyChart'
 import { ValueChangeCardsRow } from '@/components/portfolioHistory/ValueChangeCard'
 import { PortfolioHistoryMeta } from '@/components/portfolioHistory/PortfolioHistoryMeta'
 import { isChartableSnapshot } from '@/utils/snapshotCompleteness'
@@ -859,6 +860,11 @@ export function OverviewLabPage() {
 							</Tooltip>
 						</p>
 					) : null}
+					<EarningsDailyChart
+						walletAddr={walletAddr}
+						hideAmounts={hideAmounts}
+						className="border-t border-slate-800/80 pt-3"
+					/>
 					{(() => {
 						const capitalParts = [
 							{ label: 'Wallet', usd: Math.max(0, kpis.capital.walletUSD), color: '#fb923c' },
