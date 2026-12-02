@@ -17,7 +17,7 @@ const pct = (n: number) => {
 	const d = Math.abs(n) >= 10 ? 0 : Math.abs(n) >= 1 ? 1 : 2
 	return `${n < 0 ? '−' : n > 0 ? '+' : ''}${Math.abs(n).toFixed(d)}%`
 }
-const axisUsd = (t: number) => (Math.abs(t) >= 1000 ? `$${+(t / 1000).toFixed(1)}k` : `$${t}`)
+const axisUsd = (t: number) => (Math.abs(t) >= 1000 ? `$${+(t / 1000).toFixed(1)}K` : `$${t}`)
 
 const SLOTS = 30
 const PAD = { t: 14, b: 34 }

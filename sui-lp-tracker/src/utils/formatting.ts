@@ -183,3 +183,20 @@ export function shortCoinTypePackage(coinType: string, start = 6, end = 4): stri
 	if (i <= 0) return shortAddress(coinType, start, end)
 	return shortAddress(coinType.slice(0, i), start, end)
 }
+
+/**
+ * Price-axis labels in compact form: $115K, $112.5K, $1.2M. Uses the fewest decimals
+ * that show every tick exactly; below $1,000 the labels stay in plain dollars ($250, $12.5).
+ */
+export function compactUsdTicks(prices: number[]): string[] {
+	const max = Math.max(0, ...prices.map((p) => Math.abs(p)))
+	const [div, unit] = max >= 1_000_000 ? [1_000_000, 'M'] : max >= 1_000 ? [1_000, 'K'] : [1, '']
+	for (let d = 0; d <= 3; d++) {
+		const exact = prices.every((p) => {
+			const v = (Math.abs(p) / div) * 10 ** d
+			return Math.abs(v - Math.round(v)) < 1e-6
+		})
+		if (exact) return prices.map((p) => `${p < 0 ? '−' : ''}$${+(Math.abs(p) / div).toFixed(d)}${unit}`)
+	}
+	return prices.map((p) => `${p < 0 ? '−' : ''}$${(Math.abs(p) / div).toFixed(3)}${unit}`)
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.1
+
+- History chart: no more double frame (the chart sits directly in its card on mobile and desktop); price axis labels are compact — $115K, $112.5K, $1.2M — while the crosshair still shows the full amount. Daily earnings axis uses the same capital K.
+
 ## 2.12.0
 
 - "Daily earnings" chart reworked to follow the OKX dashboard logic: period pills 7D / 30D / MTD / QTD / YTD / All; six tiles (Today, Yesterday, Per day, Total, Best day, Worst day) with % of capital; every calendar day gets a slot (quiet days are zeros) with weekday + date labels; stacked bars (LP fees / rewards / vault + lending) on the left axis and the running total on the right axis in % of capital, plus a dashed average line. Per-day average counts today only for the hours passed; worst day skips today. Daily rows now also store end-of-day net worth (`capital`).

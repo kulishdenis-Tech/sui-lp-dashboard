@@ -26,7 +26,7 @@ import {
 } from 'lightweight-charts'
 import type { PortfolioSnapshot } from '@/services/portfolioSnapshotIdb'
 import type { TimeRange } from '@/hooks/usePortfolioHistory'
-import { formatUSDAdaptive } from '@/utils/formatting'
+import { compactUsdTicks, formatUSDAdaptive } from '@/utils/formatting'
 import { isChartableSnapshot } from '@/utils/snapshotCompleteness'
 import { chartFitKey, shouldRefitViewport } from '@/components/portfolioHistory/portfolioChartViewport'
 import { PortfolioHistoryMeta } from '@/components/portfolioHistory/PortfolioHistoryMeta'
@@ -306,6 +306,7 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 			},
 			localization: {
 				priceFormatter: (p: number) => (hideRef.current ? '••••' : formatUSDAdaptive(p)),
+				tickmarksPriceFormatter: (ps: number[]) => (hideRef.current ? ps.map(() => '') : compactUsdTicks(ps)),
 				timeFormatter: (ts: number) => {
 					const d = new Date(ts * 1000)
 					return d.toLocaleString(undefined, {
@@ -513,6 +514,7 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 		chart.applyOptions({
 			localization: {
 				priceFormatter: (p: number) => (hideAmounts ? '••••' : formatUSDAdaptive(p)),
+				tickmarksPriceFormatter: (ps: number[]) => (hideAmounts ? ps.map(() => '') : compactUsdTicks(ps)),
 			},
 			rightPriceScale: { visible: !hideAmounts },
 			crosshair: {
@@ -557,7 +559,7 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 				<PortfolioHistoryMeta snapshots={merged} range={range} hideAmounts={hideAmounts} />
 			) : null}
 
-			<div className="relative h-[280px] w-full min-w-0 rounded-lg border border-app-border bg-app-card">
+			<div className="relative h-[280px] w-full min-w-0 rounded-lg">
 				<div className="absolute inset-0 overflow-hidden rounded-[inherit]">
 					<div ref={hostRef} className="h-full w-full" role="img" aria-label={summaryText} />
 				</div>
@@ -566,7 +568,7 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 					className="pointer-events-none absolute z-10 hidden min-w-[140px] rounded-lg border border-slate-700/80 bg-slate-900/95 px-3 py-2 text-xs shadow-xl"
 				/>
 				{empty ? (
-					<div className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center rounded-[inherit] bg-app-card/80 px-4 text-center text-sm text-slate-500">
+					<div className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center rounded-[inherit] bg-slate-950/50 px-4 text-center text-sm text-slate-500">
 						{loading && !hasAnyHistory ? 'Loading history…' : hasAnyHistory ? 'No data in this period' : 'No history yet'}
 					</div>
 				) : null}
