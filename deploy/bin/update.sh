@@ -55,9 +55,16 @@ npm ci || rollback "npm ci failed"
 log "build"
 (cd "$TRACKER" && npm run build) || rollback "build failed"
 
+# Autopilot bot (read-only :5191 — live Cetus fees, Build/Markets). Non-fatal: the dashboard works without it.
+if systemctl list-unit-files sui-lp-autopilot.service >/dev/null 2>&1; then
+  log "build autopilot"
+  (cd "$ROOT" && npm run build:autopilot) || log "WARN: autopilot build failed"
+fi
+
 log "restart dashboard + worker"
 systemctl restart sui-lp-dashboard.service || rollback "dashboard restart failed"
 systemctl restart sui-lp-worker.service || log "WARN: worker restart failed (may be disabled)"
+systemctl restart sui-lp-autopilot.service 2>/dev/null || log "WARN: autopilot not restarted (unit missing or disabled)"
 
 # Give serve:prod a moment to bind :4173
 sleep 3
