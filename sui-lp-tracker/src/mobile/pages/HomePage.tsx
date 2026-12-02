@@ -13,6 +13,7 @@ import {
 	PortfolioChart,
 	type PortfolioChartHandle,
 } from '@/components/portfolioHistory/PortfolioChart'
+import { EarningsDailyChart } from '@/components/earnings/EarningsDailyChart'
 import type { TimeRange } from '@/hooks/usePortfolioHistory'
 
 const RANGES: { id: TimeRange; label: string }[] = [
@@ -398,6 +399,10 @@ export function HomePage() {
 					/>
 				</div>
 			</Section>
+
+			<div className={`${card} p-3`}>
+				<EarningsDailyChart walletAddr={m.walletAddr} hideAmounts={hide} height={200} />
+			</div>
 		</main>
 	)
 }

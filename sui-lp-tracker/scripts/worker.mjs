@@ -33,6 +33,13 @@ import {
 	readEarningsLog,
 	writeEarningsLog,
 } from '../src/services/server/earningsLog.ts'
+import {
+	buildDailyRows,
+	earningsDailyPath,
+	mergeDailyRows,
+	readEarningsDaily,
+	writeEarningsDaily,
+} from '../src/services/server/earningsDaily.ts'
 import { buildMorningBrief, buildWeeklyBrief, kyivParts, shouldSendBrief, shouldSendWeekly } from '../src/services/server/morningBrief.ts'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { buildWalletOverview } from '../src/services/server/buildWalletOverview.ts'
@@ -55,6 +62,7 @@ const cacheFile = overviewCachePath()
 const stateFile = portfolioStateCachePath()
 const alertFile = alertStatePath(cacheFile)
 const earningsFile = earningsLogPath(cacheFile)
+const dailyFile = earningsDailyPath(earningsFile)
 const briefFile = cacheFile.replace(/overview-cache\.json$/, 'brief-state.json')
 const alertCfg = alertConfigFromEnv()
 if (telegramConfigured()) console.log(`[worker] telegram alerts on (HF<${alertCfg.hfWarn} warn, <${alertCfg.hfCrit} crit, OOR>${alertCfg.oorMinutes}m)`)
@@ -67,7 +75,13 @@ async function runEarningsAndBrief(wallet, overview, loaded) {
 		const log = readEarningsLog(earningsFile)
 		const raw = loaded.full.raw
 		const sample = buildEarningsSample(overview, loaded.positions, now, raw ? { alphalend: raw.lending, navi: raw.navi, current: raw.current, suilend: raw.suilend, scallop: raw.scallop } : undefined)
-		if (appendSample(log, wallet, sample)) writeEarningsLog(earningsFile, log)
+		if (appendSample(log, wallet, sample)) {
+			writeEarningsLog(earningsFile, log)
+			// Persist the per-day series so history outlives the log's 35-day window.
+			const daily = readEarningsDaily(dailyFile)
+			daily.wallets[wallet] = mergeDailyRows(daily.wallets[wallet] ?? [], buildDailyRows(log.wallets[wallet] ?? []))
+			writeEarningsDaily(dailyFile, daily)
+		}
 		if (!telegramConfigured()) return
 		let sent = {}
 		try {

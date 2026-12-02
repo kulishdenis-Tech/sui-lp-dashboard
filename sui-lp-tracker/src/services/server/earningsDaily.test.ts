@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import type { EarningsSample } from '@/services/server/earningsLog'
+import { buildDailyRows, mergeDailyRows, sumDailyRows } from '@/services/server/earningsDaily'
+
+const H = 3_600_000
+// 2026-12-01 12:00 UTC = 14:00 Kyiv
+const t0 = Date.UTC(2026, 11, 1, 12)
+
+function s(ts: number, earned: number): EarningsSample {
+	return {
+		ts, net: 1000, walletUSD: 0, lpUSD: 1000, lendingNetUSD: 0, lending: [], vaults: [],
+		positions: [{ id: 'a', protocol: 'cetus', pair: 'X', band: 'in', earned, uF: 0, uR: 0, claimed: 0, valueUSD: 1000, priceMin: 1, priceMax: 2, priceCur: 1.5 }],
+	}
+}
+
+describe('earningsDaily', () => {
+	it('computes per-day income from cumulative earned across days', () => {
+		const rows = buildDailyRows([s(t0, 10), s(t0 + 6 * H, 12), s(t0 + 24 * H, 17), s(t0 + 30 * H, 19)])
+		expect(rows.map((r) => [r.day, r.total])).toEqual([
+			['2026-12-01', 2],
+			['2026-12-02', 7],
+		])
+	})
+	it('merge keeps old stored days and lets fresh rows win', () => {
+		const old = { day: '2026-11-01', total: 5, lpFees: 5, lpRewards: 0, vault: 0, lending: 0 }
+		const a = { day: '2026-12-01', total: 1, lpFees: 1, lpRewards: 0, vault: 0, lending: 0 }
+		const b = { ...a, total: 2, lpFees: 2 }
+		expect(mergeDailyRows([old, a], [b]).map((r) => [r.day, r.total])).toEqual([['2026-11-01', 5], ['2026-12-01', 2]])
+	})
+	it('sums wallets per day', () => {
+		const r = { day: '2026-12-01', total: 1, lpFees: 1, lpRewards: 0, vault: 0, lending: 0 }
+		expect(sumDailyRows([[r], [r]])[0]!.total).toBe(2)
+	})
+})
