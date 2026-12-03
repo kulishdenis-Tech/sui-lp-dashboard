@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.2
+
+- Daily earnings legend: "cost" → "net loss", shown only when the period has a day where Lending or Vault went negative (borrow interest is already netted inside them).
+
 ## 2.15.1
 
 - Lending and Vault rewards are measured in coins too: unclaimed reward coins gained × that snapshot's price + what was claimed in between (USD at claim). A reward-token price move is no longer income or loss; a claim cancels out.

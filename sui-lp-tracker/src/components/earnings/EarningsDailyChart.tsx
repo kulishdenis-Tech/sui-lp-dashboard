@@ -295,7 +295,11 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.lp }} />LP</span>
 						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.vault }} />Vault</span>
 						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.lending }} />Lending</span>
-						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.neg }} />cost</span>
+						{barMin < 0 ? (
+							<span title="Lending or Vault paid more interest on debt than they earned that day">
+								<span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.neg }} />net loss
+							</span>
+						) : null}
 						<span><span className="mr-1 inline-block h-0.5 w-3 align-middle" style={{ background: COL.line }} />running total{base > 0 ? ' (% of capital)' : ''}</span>
 					</span>
 				)}
