@@ -46,6 +46,34 @@ export function writeEarningsDaily(file: string, data: EarningsDailyFile): void 
 	renameSync(tmp, file)
 }
 
+/**
+ * Earned-so-far per LP position / vault is a running total (claimed + unclaimed), so it should only grow.
+ * Around a claim the unclaimed part drops at once while the claim reaches the on-chain history a sample
+ * or two later; comparing raw neighbours would book the claimed amount a second time when it shows up.
+ * Holding each total at its high-water mark counts every dollar once (a dip in reward-token price is
+ * simply not counted until accruals pass the old high again).
+ */
+export function withHighWaterMarks(sorted: readonly EarningsSample[]): EarningsSample[] {
+	const lpHigh = new Map<string, number>()
+	const vaultHigh = new Map<string, number>()
+	return sorted.map((smp) => ({
+		...smp,
+		positions: smp.positions.map((p) => {
+			if (p.earned == null) return p
+			const hi = Math.max(lpHigh.get(p.id) ?? -Infinity, p.earned)
+			lpHigh.set(p.id, hi)
+			return hi === p.earned ? p : { ...p, earned: hi }
+		}),
+		vaults: smp.vaults?.map((v) => {
+			if (v.pending == null) return v
+			const total = v.pending + (v.claimed ?? 0)
+			const hi = Math.max(vaultHigh.get(v.id) ?? -Infinity, total)
+			vaultHigh.set(v.id, hi)
+			return hi === total ? v : { ...v, pending: hi - (v.claimed ?? 0) }
+		}),
+	}))
+}
+
 type Acc = { total: number; lpFees: number; lpRewards: number; vault: number; lending: number; capital: number }
 
 const STEP_MS = 15 * 60_000
@@ -72,7 +100,7 @@ export function dayShares(fromTs: number, toTs: number): Map<string, number> {
  * nothing is double-counted.
  */
 export function buildDailyRows(list: readonly EarningsSample[]): DailyRow[] {
-	const sorted = [...list].sort((x, y) => x.ts - y.ts)
+	const sorted = withHighWaterMarks([...list].sort((x, y) => x.ts - y.ts))
 	const acc = new Map<string, Acc>()
 	const get = (d: string): Acc => {
 		let a = acc.get(d)

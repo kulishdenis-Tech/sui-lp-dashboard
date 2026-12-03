@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.4
+
+- Daily earnings: claims are counted once. Earned-so-far per LP position / vault (claimed + unclaimed) is held at its high-water mark, so the moment between "unclaimed dropped" and "claim reached the on-chain history" no longer books the claimed amount a second time.
+
 ## 2.14.3
 
 - Lending income now follows the protocol's own net rate (supply APY incl. LST staking yield and incentives − borrow APY), averaged per 15-min interval. Measured balances could not see LST appreciation (a haSUI/SUI loop looked like pure borrow cost) and their USD value swung with SUI — that is why some days showed $10–27 of "lending" and today ~$1. Coin/USD measurements remain as a fallback when a book has no rate. All days in the 35-day log are recomputed.
