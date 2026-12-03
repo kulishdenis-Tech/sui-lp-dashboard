@@ -1,9 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import {
-	isMonitoredWallet,
 	normalizeNickname,
 	resolveNicknames,
-	walletsFromPayload,
+	walletsFromServer,
 	type WalletNickname,
 } from '@/config/walletNicknames'
 import { shortAddress } from '@/utils/formatting'
@@ -24,8 +23,8 @@ async function refreshWalletNicknames(): Promise<void> {
 		if (!res.ok) return
 		const data = (await res.json()) as { wallets?: unknown }
 		if (revision !== seen) return
-		const next = walletsFromPayload(data.wallets)
-		if (!next) return
+		const next = walletsFromServer(data.wallets)
+		if (!next || next.length === 0) return
 		rows = next
 		emit()
 	} catch {
@@ -58,13 +57,11 @@ export function getWalletNicknames(): readonly WalletNickname[] {
 export async function saveWalletNickname(address: string, nickname: string): Promise<void> {
 	const key = address.trim().toLowerCase()
 	const name = normalizeNickname(nickname)
-	if (!isMonitoredWallet(key) || !name) throw new Error('invalid nickname')
+	if (!name || !rows.some((row) => row.address === key)) throw new Error('invalid nickname')
 	revision += 1
 	const mine = revision
 	const prev = rows
-	const overrides = Object.fromEntries(rows.map((row) => [row.address, row.nickname]))
-	overrides[key] = name
-	rows = resolveNicknames(overrides)
+	rows = rows.map((row) => (row.address === key ? { ...row, nickname: name } : row))
 	emit()
 	try {
 		const res = await fetch('/api/wallet-nicknames', {
@@ -75,8 +72,8 @@ export async function saveWalletNickname(address: string, nickname: string): Pro
 		if (revision !== mine) return
 		if (!res.ok) throw new Error('save failed')
 		const data = (await res.json()) as { wallets?: unknown }
-		const next = walletsFromPayload(data.wallets)
-		if (next) {
+		const next = walletsFromServer(data.wallets)
+		if (next && next.length > 0) {
 			rows = next
 			emit()
 		}

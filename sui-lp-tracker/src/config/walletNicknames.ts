@@ -51,3 +51,22 @@ export function walletsFromPayload(wallets: unknown): WalletNickname[] | null {
 	}
 	return resolveNicknames(overrides)
 }
+
+/**
+ * Client side: the server already limits the list to the monitored accounts, and the browser build
+ * may not know them (the watchlist lives in server env). Trust the payload's addresses, keep valid names.
+ */
+export function walletsFromServer(wallets: unknown): WalletNickname[] | null {
+	if (!Array.isArray(wallets)) return null
+	const out: WalletNickname[] = []
+	for (const item of wallets) {
+		if (!item || typeof item !== 'object') continue
+		const address =
+			'address' in item && typeof item.address === 'string' ? item.address.trim().toLowerCase() : ''
+		if (!/^0x[0-9a-f]{64}$/.test(address)) continue
+		const nickname =
+			'nickname' in item && typeof item.nickname === 'string' ? normalizeNickname(item.nickname) : null
+		out.push({ address, nickname: nickname ?? 'Account' })
+	}
+	return out
+}

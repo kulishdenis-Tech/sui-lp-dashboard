@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.14.0
+
+- Overview cleanup: Risk strip loses the Supplied / Borrowed / Vault footer; Allocation moves from under the Net Worth chart to a full-width card above Wallet / LP Value / Net Lending; Lending card drops Vault and Total debt (the Multiply vault is its own strategy); the "N other DeFi objects" line is gone.
+- Open LP card: fixed column widths (switching In / Near / Above / Below no longer makes columns jump) and a new Range column with the same coloured range bar as the LP tab (cascades show the union of their bands).
+- Active Positions shows "in range / funded" (e.g. 1 / 3) and no longer mentions empty NFTs.
+- Settings: wallet nicknames work again. The browser build has no watchlist (it lives in server env), so the list was empty and labels fell back to short addresses; the client now takes the accounts from `/api/wallet-nicknames`.
+
 ## 2.13.1
 
 - Overview (desktop): "Net Worth | Daily earnings" now replace the Net Worth heading itself; the big net-worth figure shows only on the Net Worth view.
