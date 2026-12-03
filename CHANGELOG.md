@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.3
+
+- Lending income now follows the protocol's own net rate (supply APY incl. LST staking yield and incentives − borrow APY), averaged per 15-min interval. Measured balances could not see LST appreciation (a haSUI/SUI loop looked like pure borrow cost) and their USD value swung with SUI — that is why some days showed $10–27 of "lending" and today ~$1. Coin/USD measurements remain as a fallback when a book has no rate. All days in the 35-day log are recomputed.
+
 ## 2.14.2
 
 - Daily earnings opens on 7D by default.

@@ -298,8 +298,14 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 	const b = to.lending?.find((x) => x.id === id)
 	if (!b) return null
 	const spanDays = (to.ts - from.ts) / 86_400_000
+	// Primary: the protocol's own net rate (supply APY incl. LST staking yield and incentives − borrow APY),
+	// averaged over the interval. Measured balances can't see LST appreciation (a haSUI/SUI loop then looks
+	// like pure borrow cost) and their USD value swings with prices, so they are only a fallback.
+	if (b.dailyEst != null) {
+		const rate = a?.dailyEst != null ? (a.dailyEst + b.dailyEst) / 2 : b.dailyEst
+		return { usd: rate * spanDays, estimated: true }
+	}
 	const cap = Math.max(1, b.netUSD) * 0.05 * Math.max(spanDays, 0.1)
-	// Preferred: coins of interest gained, at the latest price (a price move on old interest is not income).
 	if (a?.itok && b.itok && a.rwUSD != null && b.rwUSD != null) {
 		let d = b.rwUSD - a.rwUSD
 		for (const [k, [amt, px]] of Object.entries(b.itok)) {
@@ -311,12 +317,8 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 	}
 	if (a?.cumulative != null && b.cumulative != null) {
 		const d = b.cumulative - a.cumulative
-		// Older samples carry USD totals only, which swing with the coin price; when that swing points
-		// the other way from the protocol's own rate, trust the rate.
-		const priceSwing = b.dailyEst != null && b.dailyEst * d < 0
-		if (Math.abs(d) <= cap && !priceSwing) return { usd: d, estimated: false }
+		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
 	}
-	if (b.dailyEst != null) return { usd: b.dailyEst * spanDays, estimated: true }
 	return null
 }
 
