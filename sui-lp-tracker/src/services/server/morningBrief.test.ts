@@ -146,6 +146,21 @@ describe('lending earnings', () => {
 		expect(totalLendingEarned(withLend(T0 - 24 * H, book(10)), withLend(T0, book(11.8)))?.usd).toBeCloseTo(1.8)
 	})
 
+	it('measures interest in coins, so a price drop is not a loss', () => {
+		// 100 SUI of interest at $2 → 101 SUI at $1.5: +1 SUI earned (= $1.5), not −$48.5
+		const a = book(200, { itok: { 's|SUI': [100, 2] }, rwUSD: 5 })
+		const b = book(151.5, { itok: { 's|SUI': [101, 1.5] }, rwUSD: 5.2 })
+		const e = lendingEarned(withLend(T0 - 24 * H, a), withLend(T0, b), 'current')
+		expect(e?.estimated).toBe(false)
+		expect(e?.usd).toBeCloseTo(1.7)
+	})
+
+	it('old USD-only samples: a swing against the protocol rate falls back to the rate', () => {
+		const e = lendingEarned(withLend(T0 - 24 * H, book(30)), withLend(T0, book(20)), 'current')
+		expect(e?.estimated).toBe(true)
+		expect(e?.usd).toBeCloseTo(1.9)
+	})
+
 	it('renders lending earnings in the brief', () => {
 		const list = [
 			withLend(T0 - 48 * H, book(8.2)),

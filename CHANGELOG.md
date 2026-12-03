@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13.1
+
+- Overview (desktop): "Net Worth | Daily earnings" now replace the Net Worth heading itself; the big net-worth figure shows only on the Net Worth view.
+- Lending earnings no longer turn a SUI price drop into a "loss": new samples store interest in coins per position (`itok`) plus rewards (`rwUSD`), and income is the coins gained × latest price. For older samples, a USD swing that points against the protocol's own rate falls back to that rate. This is why today showed $0 total while fees and rewards were positive.
+- Daily totals are no longer clamped at $0; losses stack below zero in red and the hover breakdown shows signs.
+
 ## 2.13.0
 
 - Overview (desktop and mobile): the chart titles are now a switch — "Net worth" / "History" and "Daily earnings" share one place; the active title is bright, the other muted; the choice is remembered per browser.

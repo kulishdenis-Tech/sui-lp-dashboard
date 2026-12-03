@@ -118,7 +118,7 @@ export function buildDailyRows(list: readonly EarningsSample[]): DailyRow[] {
 		if (sorted.length < 2) continue
 		rows.push({
 			day,
-			total: r2(Math.max(0, a.total)),
+			total: r2(a.total),
 			lpFees: r2(a.lpFees),
 			lpRewards: r2(a.lpRewards),
 			vault: r2(a.vault),
