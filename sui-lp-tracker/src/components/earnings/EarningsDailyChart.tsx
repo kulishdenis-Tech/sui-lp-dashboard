@@ -50,7 +50,7 @@ function Tile({ label, value, sub, tone, title }: { label: string; value: string
  */
 export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 220, className, showTitle = true }: Props) {
 	const { rows, loading, error } = useEarningsDaily(walletAddr)
-	const [period, setPeriod] = useState<PeriodId>('30d')
+	const [period, setPeriod] = useState<PeriodId>('7d')
 	const [hover, setHover] = useState<number | null>(null)
 	const frameRef = useRef<HTMLDivElement>(null)
 	const scrollRef = useRef<HTMLDivElement>(null)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.14.2
+
+- Daily earnings opens on 7D by default.
+- `/api/earnings-daily?debug=lending&day=YYYY-MM-DD`: per-interval lending breakdown per book (coin-based vs USD delta vs protocol rate) for diagnosing low/odd lending days.
+
 ## 2.14.1
 
 - Mobile Home follows the desktop cleanup: an Allocation bar (Wallet / LP / Lending %) under the four tiles; LP positions header reads "in range / funded" (e.g. 1 / 3) and no longer mentions empty NFTs; the LP card lists funded positions (largest first) with status, value and the same range bar as the LP tab — tap opens the position.
