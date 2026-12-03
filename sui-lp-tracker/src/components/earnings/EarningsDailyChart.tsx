@@ -79,8 +79,9 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 
 	const h = Math.max(150, height)
 	const innerH = h - PAD.t - PAD.b
-	const barMax = Math.max(0, ...points.map((r) => r.total))
-	const barMin = Math.min(0, ...points.map((r) => r.total))
+	const partsOf = (r: EarningsDailyRow) => [r.lpFees, r.lpRewards, r.vault + r.lending]
+	const barMax = Math.max(0, ...points.map((r) => partsOf(r).reduce((a, v) => a + Math.max(0, v), 0)))
+	const barMin = Math.min(0, ...points.map((r) => partsOf(r).reduce((a, v) => a + Math.min(0, v), 0)))
 	const barTicks = niceTicks(barMin, barMax)
 	const cum = useMemo(() => points.reduce<number[]>((a, r) => [...a, (a[a.length - 1] ?? 0) + r.total], []), [points])
 	const cumTicks = niceTicks(Math.min(0, ...cum), Math.max(0, ...cum))
@@ -189,27 +190,40 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 									))}
 									{points.map((r, i) => {
 										const x = i * slotW + (slotW - bw) / 2
-										const parts =
-											r.total > 0 && r.lpFees >= 0 && r.lpRewards >= 0 && r.vault >= 0 && r.lending >= 0
-												? [
-														{ v: r.lpFees, c: COL.fees },
-														{ v: r.lpRewards, c: COL.rewards },
-														{ v: r.vault + r.lending, c: COL.other },
-													]
-												: [{ v: r.total, c: r.total < 0 ? COL.neg : COL.fees }]
-										let acc = 0
+										const parts = [
+											{ v: r.lpFees, c: COL.fees },
+											{ v: r.lpRewards, c: COL.rewards },
+											{ v: r.vault + r.lending, c: COL.other },
+										]
+										// Income stacks up from zero, losses (e.g. net borrow interest) stack down, each in its own colour.
+										let up = 0
+										let down = 0
+										const empty = parts.every((p) => !p.v)
 										return (
 											<g key={r.day} opacity={hover == null || hover === i ? 1 : 0.55}>
-												{r.total === 0 ? (
+												{empty ? (
 													<rect x={x} y={zero - 1} width={bw} height={1} fill="#475569" />
 												) : (
 													parts.map((p, k) => {
 														if (!p.v) return null
-														const from = acc
-														acc += p.v
-														const y1 = yBar(Math.max(from, acc))
-														const y2 = yBar(Math.min(from, acc))
-														return <rect key={k} x={x} y={y1} width={bw} height={Math.max(1, y2 - y1)} fill={p.c} rx={1.5} />
+														const from = p.v > 0 ? up : down
+														const to = from + p.v
+														if (p.v > 0) up = to
+														else down = to
+														const y1 = yBar(Math.max(from, to))
+														const y2 = yBar(Math.min(from, to))
+														return (
+															<rect
+																key={k}
+																x={x}
+																y={y1}
+																width={bw}
+																height={Math.max(1, y2 - y1)}
+																fill={p.v < 0 ? COL.neg : p.c}
+																fillOpacity={p.v < 0 ? 0.85 : 1}
+																rx={1.5}
+															/>
+														)
 													})
 												)}
 											</g>
@@ -270,7 +284,7 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 						{hideAmounts ? null : (
 							<span className="text-slate-500">
 								{' '}
-								· fees {usd(focus.lpFees)} · rewards {usd(focus.lpRewards + focus.vault)} · lending {usd(focus.lending)}
+								· fees {signedUsd(focus.lpFees)} · rewards {signedUsd(focus.lpRewards + focus.vault)} · lending {signedUsd(focus.lending)}
 								{base > 0 ? ` · ${pct((focus.total / base) * 100)} of capital` : ''}
 							</span>
 						)}

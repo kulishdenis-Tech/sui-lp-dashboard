@@ -64,6 +64,36 @@ export type LendingBookSample = {
 	apr: number | null
 	/** Unclaimed lending rewards at spot, USD. */
 	rewardsUSD?: number
+	/**
+	 * Interest in coins per open supply (+) / borrow (−) since it was opened, with the coin price:
+	 * key → [coins, USD per coin]. Lets earnings be measured in coins, so a price move is not income.
+	 */
+	itok?: Record<string, [number, number]>
+	/** Claimed (USD at claim) + unclaimed lending rewards. */
+	rwUSD?: number
+}
+
+/** Coin interest per open position, keyed by side + coin type. Positions without a cost basis are skipped. */
+export function lendingInterestTokens(b: LendingSnapshot): Record<string, [number, number]> | undefined {
+	const out: Record<string, [number, number]> = {}
+	let any = false
+	for (const x of b.supplies) {
+		if (x.netDeposited == null || !(x.currentAmount > 0)) continue
+		const k = `s|${x.coinType}`
+		const prev = out[k]
+		const amt = x.currentAmount - x.netDeposited
+		out[k] = [(prev?.[0] ?? 0) + amt, x.currentValueUSD / x.currentAmount]
+		any = true
+	}
+	for (const x of b.borrows) {
+		if (x.netBorrowed == null || !(x.currentDebt > 0)) continue
+		const k = `b|${x.coinType}`
+		const prev = out[k]
+		const amt = -(x.currentDebt - x.netBorrowed)
+		out[k] = [(prev?.[0] ?? 0) + amt, x.currentDebtUSD / x.currentDebt]
+		any = true
+	}
+	return any ? out : undefined
 }
 
 export type LendingBooksInput = Partial<Record<'alphalend' | 'navi' | 'current' | 'suilend' | 'scallop', LendingSnapshot | null | undefined>>
@@ -177,6 +207,10 @@ export function buildEarningsSample(
 			dailyEst: fin(b.dailyEarningsUSD),
 			apr: b.netAPR != null && Number.isFinite(b.netAPR) ? b.netAPR * 100 : null,
 			rewardsUSD: (b.rewardsToClaim ?? []).reduce((a, r) => a + (fin(r.valueUSD) ?? 0), 0),
+			itok: b.cashflowUsd ? lendingInterestTokens(b) : undefined,
+			rwUSD: b.cashflowUsd
+				? (fin(b.cashflowUsd.claimedRewardsUSD) ?? 0) + (b.rewardsToClaim ?? []).reduce((a, r) => a + (fin(r.valueUSD) ?? 0), 0)
+				: undefined,
 		})
 	}
 	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out, lending, vaults }
@@ -264,10 +298,23 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 	const b = to.lending?.find((x) => x.id === id)
 	if (!b) return null
 	const spanDays = (to.ts - from.ts) / 86_400_000
+	const cap = Math.max(1, b.netUSD) * 0.05 * Math.max(spanDays, 0.1)
+	// Preferred: coins of interest gained, at the latest price (a price move on old interest is not income).
+	if (a?.itok && b.itok && a.rwUSD != null && b.rwUSD != null) {
+		let d = b.rwUSD - a.rwUSD
+		for (const [k, [amt, px]] of Object.entries(b.itok)) {
+			const before = a.itok[k]
+			if (!before) continue // opened in between: no baseline yet
+			d += (amt - before[0]) * px
+		}
+		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
+	}
 	if (a?.cumulative != null && b.cumulative != null) {
 		const d = b.cumulative - a.cumulative
-		const cap = Math.max(1, b.netUSD) * 0.05 * Math.max(spanDays, 0.1)
-		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
+		// Older samples carry USD totals only, which swing with the coin price; when that swing points
+		// the other way from the protocol's own rate, trust the rate.
+		const priceSwing = b.dailyEst != null && b.dailyEst * d < 0
+		if (Math.abs(d) <= cap && !priceSwing) return { usd: d, estimated: false }
 	}
 	if (b.dailyEst != null) return { usd: b.dailyEst * spanDays, estimated: true }
 	return null

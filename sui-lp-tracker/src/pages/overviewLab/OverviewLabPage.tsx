@@ -697,21 +697,21 @@ export function OverviewLabPage() {
 					{/* Row 1: Net Worth + Hide */}
 					<div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
 						<div className="min-w-0">
-							<p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-								Net Worth
-							</p>
-							<p className="overview-lab__net overview-lab__money mt-1 text-3xl font-semibold text-white sm:text-[2.65rem]">
-								<MetricValueWithPartial
-									value={netWorthPending ? '…' : money(kpis.netWorth?.totalNetUSD, hideAmounts)}
-									partial={
-										coverageIsPartial(kpis.lpValueCoverage) ||
-										!!lendingError ||
-										walletIsFailed
-									}
-									coverage={kpis.lpValueCoverage}
-									tip="Wallet + LP Value + Net Lending. Unclaimed included in LP Value when complete. Live total — not the latest chart snapshot."
-								/>
-							</p>
+							<ChartViewTabs view={chartView} onChange={setChartView} variant="caps" firstLabel="Net Worth" />
+							{chartView === 'networth' ? (
+								<p className="overview-lab__net overview-lab__money mt-1 text-3xl font-semibold text-white sm:text-[2.65rem]">
+									<MetricValueWithPartial
+										value={netWorthPending ? '…' : money(kpis.netWorth?.totalNetUSD, hideAmounts)}
+										partial={
+											coverageIsPartial(kpis.lpValueCoverage) ||
+											!!lendingError ||
+											walletIsFailed
+										}
+										coverage={kpis.lpValueCoverage}
+										tip="Wallet + LP Value + Net Lending. Unclaimed included in LP Value when complete. Live total — not the latest chart snapshot."
+									/>
+								</p>
+							) : null}
 						</div>
 						<button
 							type="button"
@@ -723,7 +723,6 @@ export function OverviewLabPage() {
 						</button>
 					</div>
 
-					<ChartViewTabs view={chartView} onChange={setChartView} className="border-b border-slate-800/80" />
 					{chartView === 'earnings' ? (
 						<EarningsDailyChart
 							walletAddr={walletAddr}
