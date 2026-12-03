@@ -24,7 +24,6 @@ export type DailyRow = {
 export type EarningsDailyFile = { version: 1; wallets: Record<string, DailyRow[]> }
 
 const r2 = (n: number) => Math.round(n * 100) / 100
-const DAY_MS = 86_400_000
 
 export function earningsDailyPath(earningsLogFile: string): string {
 	return earningsLogFile.replace(/earnings-log\.json$/, 'earnings-daily.json')
@@ -47,39 +46,84 @@ export function writeEarningsDaily(file: string, data: EarningsDailyFile): void 
 	renameSync(tmp, file)
 }
 
-function dayIndex(day: string): number {
-	return Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS)
+type Acc = { total: number; lpFees: number; lpRewards: number; vault: number; lending: number; capital: number }
+
+const STEP_MS = 15 * 60_000
+
+/** Share of the time between two moments that falls on each Kyiv day (15-minute resolution). */
+export function dayShares(fromTs: number, toTs: number): Map<string, number> {
+	const out = new Map<string, number>()
+	const span = toTs - fromTs
+	if (!(span > 0)) return out
+	// Very long outages: cap the walk at ~120 days, spread evenly at the step size.
+	const step = Math.max(STEP_MS, Math.ceil(span / 11_520))
+	for (let t = fromTs; t < toTs; t += step) {
+		const len = Math.min(step, toTs - t)
+		const d = kyivParts(t + len / 2).date
+		out.set(d, (out.get(d) ?? 0) + len / span)
+	}
+	return out
 }
 
-/** One row per Kyiv day covered by the samples; income is measured from the previous day's last sample. */
+/**
+ * One row per Kyiv day. Income between two consecutive samples is booked to the day it happened in;
+ * after an outage (server off, no samples) the income earned meanwhile is recovered from the cumulative
+ * counters at the first sample after it and spread over the outage by time, so no day is lost and
+ * nothing is double-counted.
+ */
 export function buildDailyRows(list: readonly EarningsSample[]): DailyRow[] {
-	const groups = new Map<string, EarningsSample[]>()
-	for (const s of list) {
-		const d = kyivParts(s.ts).date
-		const g = groups.get(d)
-		if (g) g.push(s)
-		else groups.set(d, [s])
+	const sorted = [...list].sort((x, y) => x.ts - y.ts)
+	const acc = new Map<string, Acc>()
+	const get = (d: string): Acc => {
+		let a = acc.get(d)
+		if (!a) {
+			a = { total: 0, lpFees: 0, lpRewards: 0, vault: 0, lending: 0, capital: 0 }
+			acc.set(d, a)
+		}
+		return a
 	}
-	const days = [...groups.keys()].sort()
-	const rows: DailyRow[] = []
-	let prevDay: string | null = null
-	for (const day of days) {
-		const g = groups.get(day)!
-		const last = g[g.length - 1]!
-		const prevLast = prevDay && dayIndex(day) - dayIndex(prevDay) === 1 ? groups.get(prevDay)!.slice(-1)[0]! : null
-		const base = prevLast ?? g[0]!
-		prevDay = day
-		if (base === last) continue
-		const rep = periodReport(base, last)
+	for (let i = 0; i < sorted.length; i++) {
+		const cur = sorted[i]!
+		const dayCur = kyivParts(cur.ts).date
+		if (Number.isFinite(cur.net)) get(dayCur).capital = cur.net
+		else get(dayCur)
+		if (i === 0) continue
+		const prev = sorted[i - 1]!
+		const rep = periodReport(prev, cur)
 		if (!rep || rep.total == null) continue
+		const parts = {
+			total: rep.total,
+			lpFees: rep.lpFees ?? 0,
+			lpRewards: rep.lpRewards ?? 0,
+			vault: rep.vaultRewards ?? 0,
+			lending: rep.lending?.usd ?? 0,
+		}
+		const dayPrev = kyivParts(prev.ts).date
+		const shares = dayPrev === dayCur ? new Map([[dayCur, 1]]) : dayShares(prev.ts, cur.ts)
+		for (const [d, f] of shares) {
+			const a = get(d)
+			a.total += parts.total * f
+			a.lpFees += parts.lpFees * f
+			a.lpRewards += parts.lpRewards * f
+			a.vault += parts.vault * f
+			a.lending += parts.lending * f
+			if (!a.capital && Number.isFinite(prev.net)) a.capital = prev.net
+		}
+	}
+	const days = [...acc.keys()].sort()
+	const rows: DailyRow[] = []
+	for (const day of days) {
+		const a = acc.get(day)!
+		// The first day only counts from its first sample; a lone first sample has nothing to measure.
+		if (sorted.length < 2) continue
 		rows.push({
 			day,
-			total: r2(Math.max(0, rep.total)),
-			lpFees: r2(rep.lpFees ?? 0),
-			lpRewards: r2(rep.lpRewards ?? 0),
-			vault: r2(rep.vaultRewards ?? 0),
-			lending: r2(rep.lending?.usd ?? 0),
-			capital: r2(Number.isFinite(last.net) ? last.net : 0),
+			total: r2(Math.max(0, a.total)),
+			lpFees: r2(a.lpFees),
+			lpRewards: r2(a.lpRewards),
+			vault: r2(a.vault),
+			lending: r2(a.lending),
+			capital: r2(a.capital),
 		})
 	}
 	return rows

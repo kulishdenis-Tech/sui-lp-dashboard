@@ -28,6 +28,8 @@ type Props = {
 	hideAmounts?: boolean
 	height?: number
 	className?: string
+	/** Show the "Daily earnings" heading (off when a tab switch already names the chart). */
+	showTitle?: boolean
 }
 
 function Tile({ label, value, sub, tone, title }: { label: string; value: string; sub?: string; tone?: 'pos' | 'neg'; title?: string }) {
@@ -46,7 +48,7 @@ function Tile({ label, value, sub, tone, title }: { label: string; value: string
  * Daily income (LP fees + rewards + vaults + lending) per Kyiv day.
  * Bars: that day's income (left axis, $); line: running total for the period (right axis, % of capital).
  */
-export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 220, className }: Props) {
+export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 220, className, showTitle = true }: Props) {
 	const { rows, loading, error } = useEarningsDaily(walletAddr)
 	const [period, setPeriod] = useState<PeriodId>('30d')
 	const [hover, setHover] = useState<number | null>(null)
@@ -115,7 +117,7 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 	return (
 		<div className={className}>
 			<div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-				<div className="text-sm font-medium text-slate-200">Daily earnings</div>
+				{showTitle ? <div className="text-sm font-medium text-slate-200">Daily earnings</div> : null}
 				<div className="flex flex-wrap gap-1">
 					{PERIODS.map((p) => (
 						<button

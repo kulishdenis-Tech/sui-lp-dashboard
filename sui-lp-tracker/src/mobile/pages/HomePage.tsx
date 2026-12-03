@@ -14,6 +14,8 @@ import {
 	PortfolioChart,
 	type PortfolioChartHandle,
 } from '@/components/portfolioHistory/PortfolioChart'
+import { ChartViewTabs } from '@/components/earnings/ChartViewTabs'
+import { useChartView } from '@/components/earnings/useChartView'
 import { EarningsDailyChart } from '@/components/earnings/EarningsDailyChart'
 import type { TimeRange } from '@/hooks/usePortfolioHistory'
 
@@ -27,7 +29,7 @@ const RANGES: { id: TimeRange; label: string }[] = [
 const card = 'rounded-2xl border border-slate-800 bg-slate-900/60'
 const label = 'text-[11px] font-medium uppercase tracking-wider text-slate-500'
 
-function Section({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
+function Section({ title, right, children }: { title: ReactNode; right?: ReactNode; children: ReactNode }) {
 	return (
 		<section className="space-y-2">
 			{title || right ? (
@@ -192,6 +194,7 @@ export function HomePage() {
 	const setActiveTab = useAppStore((s) => s.setActiveTab)
 	const m = useMobileOverview()
 	const [hide, setHide] = useState(false)
+	const [chartView, setChartView] = useChartView()
 	const chartRef = useRef<PortfolioChartHandle>(null)
 
 	const loadingOf = (id: string) => m.sources.some((x) => x.id === id && x.status === 'loading')
@@ -369,45 +372,56 @@ export function HomePage() {
 
 			{/* Chart */}
 			<Section
-				title="History"
+				title={
+					<ChartViewTabs
+						view={chartView}
+						onChange={setChartView}
+						firstLabel="History"
+						className="normal-case tracking-normal"
+					/>
+				}
 				right={
-					<div className="flex gap-1">
-						{RANGES.map((r) => (
-							<button
-								key={r.id}
-								type="button"
-								onClick={() => m.history.setRange(r.id)}
-								className={`rounded-full px-2.5 py-1 text-xs ${
-									m.history.range === r.id
-										? 'bg-sky-500/20 text-sky-300'
-										: 'text-slate-400 active:bg-slate-800'
-								}`}
-							>
-								{r.label}
-							</button>
-						))}
-					</div>
+					chartView === 'earnings' ? null : (
+						<div className="flex gap-1">
+							{RANGES.map((r) => (
+								<button
+									key={r.id}
+									type="button"
+									onClick={() => m.history.setRange(r.id)}
+									className={`rounded-full px-2.5 py-1 text-xs ${
+										m.history.range === r.id
+											? 'bg-sky-500/20 text-sky-300'
+											: 'text-slate-400 active:bg-slate-800'
+									}`}
+								>
+									{r.label}
+								</button>
+							))}
+						</div>
+					)
 				}
 			>
-				<div className={`${card} p-2`}>
-					<PortfolioChart
-						ref={chartRef}
-						snapshots={m.history.snapshots}
-						range={m.history.range}
-						hasAnyHistory={m.history.allSnapshots.length > 0}
-						mode="total"
-						viewKey={m.walletAddr ?? ''}
-						componentsAvailable={m.componentsAvailable}
-						hideAmounts={hide}
-						loading={m.history.isLoading}
-						showMeta={false}
-					/>
-				</div>
+				{chartView === 'earnings' ? (
+					<div className={`${card} p-3`}>
+						<EarningsDailyChart walletAddr={m.walletAddr} hideAmounts={hide} height={200} showTitle={false} />
+					</div>
+				) : (
+					<div className={`${card} p-2`}>
+						<PortfolioChart
+							ref={chartRef}
+							snapshots={m.history.snapshots}
+							range={m.history.range}
+							hasAnyHistory={m.history.allSnapshots.length > 0}
+							mode="total"
+							viewKey={m.walletAddr ?? ''}
+							componentsAvailable={m.componentsAvailable}
+							hideAmounts={hide}
+							loading={m.history.isLoading}
+							showMeta={false}
+						/>
+					</div>
+				)}
 			</Section>
-
-			<div className={`${card} p-3`}>
-				<EarningsDailyChart walletAddr={m.walletAddr} hideAmounts={hide} height={200} />
-			</div>
 		</main>
 	)
 }

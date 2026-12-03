@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.0
+
+- Overview (desktop and mobile): the chart titles are now a switch — "Net worth" / "History" and "Daily earnings" share one place; the active title is bright, the other muted; the choice is remembered per browser.
+- Daily earnings survive server outages: income between two samples is booked to the day it happened in, and after downtime the income earned meanwhile is recovered from cumulative counters at the first new sample and spread over the missed hours/days by time (previously a fully missed day was lost and the next day started from scratch).
+
 ## 2.12.1
 
 - History chart: no more double frame (the chart sits directly in its card on mobile and desktop); price axis labels are compact — $115K, $112.5K, $1.2M — while the crosshair still shows the full amount. Daily earnings axis uses the same capital K.
