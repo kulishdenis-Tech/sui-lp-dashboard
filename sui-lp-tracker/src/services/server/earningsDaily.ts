@@ -56,8 +56,15 @@ export function writeEarningsDaily(file: string, data: EarningsDailyFile): void 
 export function withHighWaterMarks(sorted: readonly EarningsSample[]): EarningsSample[] {
 	const lpHigh = new Map<string, number>()
 	const vaultHigh = new Map<string, number>()
+	const rwHigh = new Map<string, number>()
 	return sorted.map((smp) => ({
 		...smp,
+		lending: smp.lending?.map((b) => {
+			if (b.rwUSD == null) return b
+			const hi = Math.max(rwHigh.get(b.id) ?? -Infinity, b.rwUSD)
+			rwHigh.set(b.id, hi)
+			return hi === b.rwUSD ? b : { ...b, rwUSD: hi }
+		}),
 		positions: smp.positions.map((p) => {
 			if (p.earned == null) return p
 			const hi = Math.max(lpHigh.get(p.id) ?? -Infinity, p.earned)

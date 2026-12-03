@@ -39,16 +39,34 @@ function splitPosition(from: EarningsSample, to: EarningsSample, id: string): { 
 	return sum > 0 ? { fees: (fees / sum) * total, rewards: (rewards / sum) * total } : { fees: total, rewards: 0 }
 }
 
-function vaultRewardsDelta(from: EarningsSample, to: EarningsSample): number | null {
+/** A coin balance moving more than this per interval is a deposit/withdraw/rebalance, not interest. */
+const FLOW_SHARE = 0.002
+
+/**
+ * Vault income between two snapshots: rewards (claimed + unclaimed, never negative) and, for leveraged
+ * vaults, interest = collateral coins gained − debt coins gained, at the later snapshot's prices.
+ * An interval where a balance jumps (rebalance, top-up, trigger) contributes rewards only.
+ */
+export function vaultEarned(from: EarningsSample, to: EarningsSample): number | null {
 	if (!from.vaults || !to.vaults) return null
 	let sum = 0
 	let any = false
 	for (const v of to.vaults) {
 		const a = from.vaults.find((x) => x.id === v.id)
-		if (!a || a.pending == null || v.pending == null) continue
-		const d = Math.max(0, v.pending + (v.claimed ?? 0) - (a.pending + (a.claimed ?? 0)))
-		sum += d
-		any = true
+		if (!a) continue
+		if (a.pending != null && v.pending != null) {
+			sum += Math.max(0, v.pending + (v.claimed ?? 0) - (a.pending + (a.claimed ?? 0)))
+			any = true
+		}
+		if (a.coll && v.coll && a.debt && v.debt) {
+			const dc = v.coll[0] - a.coll[0]
+			const dd = v.debt[0] - a.debt[0]
+			const flow = Math.abs(dc) > Math.abs(a.coll[0]) * FLOW_SHARE || Math.abs(dd) > Math.abs(a.debt[0]) * FLOW_SHARE
+			if (!flow) {
+				sum += dc * v.coll[1] - dd * v.debt[1]
+				any = true
+			}
+		}
 	}
 	return any ? sum : null
 }
@@ -65,7 +83,7 @@ export function periodReport(from: EarningsSample | null, to: EarningsSample | n
 		rewards += s.rewards
 		lpAny = true
 	}
-	const vault = vaultRewardsDelta(from, to)
+	const vault = vaultEarned(from, to)
 	const lending = totalLendingEarned(from, to)
 	if (!lpAny && vault == null && !lending) return null
 	return {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.0
+
+- Daily earnings split into three, as in the app's tabs: **LP** (Positions: fees + rewards), **Vault** (Vaults: Current Multiply — collateral interest − debt interest + rewards) and **Lending** (Lending tab: deposit interest − borrow interest + supply/borrow rewards). Costs show as red bars below zero.
+- Everything is measured snapshot to snapshot (15 min) at that snapshot's prices; the protocol rate is no longer used. Multiply was not tracked at all before (vault was always $0); it is now, with rebalances/top-ups (a balance jump in one interval) counting rewards only. Lending rewards and vault rewards are held at their high-water mark so claims count once.
+
 ## 2.14.4
 
 - Daily earnings: claims are counted once. Earned-so-far per LP position / vault (claimed + unclaimed) is held at its high-water mark, so the moment between "unclaimed dropped" and "claim reached the on-chain history" no longer books the claimed amount a second time.

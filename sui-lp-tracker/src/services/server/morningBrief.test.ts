@@ -131,11 +131,17 @@ describe('lending earnings', () => {
 	})
 	const withLend = (ts: number, b: LendingBookSample): EarningsSample => ({ ...sample(ts, []), lending: [b] })
 
-	it('uses the protocol rate, averaged over the interval', () => {
-		const e = lendingEarned(withLend(T0 - 24 * H, book(10, { dailyEst: 1.7 })), withLend(T0, book(400)), 'current')
-		expect(e?.estimated).toBe(true)
-		expect(e?.usd).toBeCloseTo(1.8)
-		expect(totalLendingEarned(withLend(T0 - 24 * H, book(10)), withLend(T0, book(11.8)))?.usd).toBeCloseTo(1.9)
+	it('never uses the protocol rate; jumps without coin data give nothing', () => {
+		const e = lendingEarned(withLend(T0 - 24 * H, book(10)), withLend(T0, book(400)), 'current')
+		expect(e).toBeNull()
+		expect(totalLendingEarned(withLend(T0 - 24 * H, book(10)), withLend(T0, book(11.8)))?.usd).toBeCloseTo(1.8)
+	})
+
+	it('borrow interest is a cost, supply interest and rewards are income', () => {
+		// +2 SUI supply interest @ $1.5, +4 USDC borrow interest, +$1 rewards → 3 − 4 + 1 = 0
+		const a = book(0, { itok: { 's|SUI': [10, 1.6], 'b|USDC': [-20, 1] }, rwUSD: 5 })
+		const b = book(0, { itok: { 's|SUI': [12, 1.5], 'b|USDC': [-24, 1] }, rwUSD: 6 })
+		expect(lendingEarned(withLend(T0 - 24 * H, a), withLend(T0, b), 'current')?.usd).toBeCloseTo(0)
 	})
 
 	it('without a rate: interest in coins, so a price drop is not a loss', () => {
@@ -160,6 +166,6 @@ describe('lending earnings', () => {
 		]
 		const text = buildMorningBrief({ now: T0, walletShort: 'w', list, riskRows: [] })!
 		expect(text).toContain('Lending')
-		expect(text).toContain('Lending net $1.90 est.')
+		expect(text).toContain('Lending net $1.80')
 	})
 })

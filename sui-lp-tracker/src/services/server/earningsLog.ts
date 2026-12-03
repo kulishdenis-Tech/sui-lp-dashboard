@@ -47,6 +47,12 @@ export type VaultSample = {
 	pending: number | null
 	/** Claimed rewards from history, USD. */
 	claimed: number | null
+	/**
+	 * Leveraged vault (Current Multiply): collateral and debt in coins with the coin price at this
+	 * snapshot. Interest accrues into the collateral (income) and the debt (cost).
+	 */
+	coll?: [number, number] | null
+	debt?: [number, number] | null
 }
 
 export type LendingBookSample = {
@@ -155,7 +161,25 @@ export function buildEarningsSample(
 	const out: LpSamplePosition[] = []
 	const vaults: VaultSample[] = []
 	for (const p of positions) {
-		if (isCetusVaultPosition(p) && !isCurrentMultiplyVaultPosition(p)) {
+		const cm = p.currentMultiply
+		if (cm?.kind === 'current_multiply') {
+			const leg = (l: typeof cm.collateral): [number, number] | null =>
+				l.amount != null && l.priceUsd != null && Number.isFinite(l.amount) && Number.isFinite(l.priceUsd)
+					? [l.amount, l.priceUsd]
+					: null
+			vaults.push({
+				id: p.id,
+				label: `Current Multiply ${cm.collateral.symbol}/${cm.debt.symbol}`,
+				valueUSD: fin(cm.equityUsd) ?? fin(p.currentValueUSD) ?? 0,
+				pending: cm.rewardsStatus === 'unavailable' ? null : (fin(cm.claimableRewardsUsd) ?? 0),
+				claimed: cm.claimedStatus === 'unavailable' ? null : (fin(cm.claimedRewardsUsd) ?? 0),
+				coll: leg(cm.collateral),
+				debt: leg(cm.debt),
+			})
+			continue
+		}
+		if (isCurrentMultiplyVaultPosition(p)) continue
+		if (isCetusVaultPosition(p)) {
 			const pend = p.cetusVault?.pendingStakeRewards
 			vaults.push({
 				id: p.id,
@@ -298,14 +322,9 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 	const b = to.lending?.find((x) => x.id === id)
 	if (!b) return null
 	const spanDays = (to.ts - from.ts) / 86_400_000
-	// Primary: the protocol's own net rate (supply APY incl. LST staking yield and incentives − borrow APY),
-	// averaged over the interval. Measured balances can't see LST appreciation (a haSUI/SUI loop then looks
-	// like pure borrow cost) and their USD value swings with prices, so they are only a fallback.
-	if (b.dailyEst != null) {
-		const rate = a?.dailyEst != null ? (a.dailyEst + b.dailyEst) / 2 : b.dailyEst
-		return { usd: rate * spanDays, estimated: true }
-	}
 	const cap = Math.max(1, b.netUSD) * 0.05 * Math.max(spanDays, 0.1)
+	// Measured, snapshot to snapshot: interest added to the deposits (coins) − interest added to the debt
+	// (coins), at this snapshot's prices, plus rewards for supplying and borrowing (claimed + unclaimed).
 	if (a?.itok && b.itok && a.rwUSD != null && b.rwUSD != null) {
 		let d = b.rwUSD - a.rwUSD
 		for (const [k, [amt, px]] of Object.entries(b.itok)) {
@@ -315,6 +334,7 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 		}
 		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
 	}
+	// Older samples (USD totals only, before per-coin data): difference of the cashflow totals.
 	if (a?.cumulative != null && b.cumulative != null) {
 		const d = b.cumulative - a.cumulative
 		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
