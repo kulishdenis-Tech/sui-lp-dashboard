@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.1
+
+- Mobile Home follows the desktop cleanup: an Allocation bar (Wallet / LP / Lending %) under the four tiles; LP positions header reads "in range / funded" (e.g. 1 / 3) and no longer mentions empty NFTs; the LP card lists funded positions (largest first) with status, value and the same range bar as the LP tab — tap opens the position.
+
 ## 2.14.0
 
 - Overview cleanup: Risk strip loses the Supplied / Borrowed / Vault footer; Allocation moves from under the Net Worth chart to a full-width card above Wallet / LP Value / Net Lending; Lending card drops Vault and Total debt (the Multiply vault is its own strategy); the "N other DeFi objects" line is gone.

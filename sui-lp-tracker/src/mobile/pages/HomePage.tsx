@@ -18,6 +18,14 @@ import { ChartViewTabs } from '@/components/earnings/ChartViewTabs'
 import { useChartView } from '@/components/earnings/useChartView'
 import { EarningsDailyChart } from '@/components/earnings/EarningsDailyChart'
 import type { TimeRange } from '@/hooks/usePortfolioHistory'
+import type { OpenPosition } from '@/types'
+import { PositionRangeBar } from '@/components/positions/PositionRangeBar'
+import { ProtocolIcon } from '@/components/ui/ProtocolIcon'
+import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
+import { isEmptyLpPosition } from '@/utils/lpLifecycle'
+import { isNonClmmInventoryPosition } from '@/utils/unsupportedLp'
+import { isCetusVaultPosition } from '@/utils/cetusVault'
+import { positionValueUsd } from '@/utils/positionDerivedMetrics'
 
 const RANGES: { id: TimeRange; label: string }[] = [
 	{ id: '24h', label: '24h' },
@@ -179,6 +187,78 @@ function RiskRows({ rows, suiPrice }: { rows: OverviewRiskRow[]; suiPrice: numbe
 	)
 }
 
+const BAND: Record<string, { text: string; cls: string }> = {
+	in: { text: 'In', cls: 'bg-emerald-500/15 text-emerald-300' },
+	near: { text: 'Near', cls: 'bg-amber-500/15 text-amber-300' },
+	above: { text: 'Above', cls: 'bg-sky-500/15 text-sky-300' },
+	below: { text: 'Below', cls: 'bg-violet-500/15 text-violet-300' },
+}
+
+/** Funded LP positions with their range bar, so it is clear at a glance where each one sits. */
+function LpRangeList({ rows, hide, onOpen }: { rows: OpenPosition[]; hide: boolean; onOpen: (p: OpenPosition) => void }) {
+	return (
+		<div className="divide-y divide-slate-800/80">
+			{rows.map((p) => {
+				const band = BAND[classifyLpBand(p)]
+				const bar = p.protocol !== 'aftermath' && p.protocol !== 'flowx'
+				return (
+					<button
+						key={p.id}
+						type="button"
+						onClick={() => onOpen(p)}
+						className="block w-full px-1 py-2.5 text-left active:bg-slate-800/60"
+					>
+						<span className="flex items-center gap-2">
+							<ProtocolIcon protocol={p.protocol} size={16} />
+							<span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-100">{p.pair}</span>
+							{band ? (
+								<span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${band.cls}`}>{band.text}</span>
+							) : null}
+							<span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-100">
+								{hide ? '••••' : formatUSDAdaptive(positionValueUsd(p))}
+							</span>
+						</span>
+						{bar ? (
+							<span className="mt-1.5 block">
+								<PositionRangeBar p={p} />
+							</span>
+						) : null}
+					</button>
+				)
+			})}
+		</div>
+	)
+}
+
+/** Current mix of capital: one thin bar + legend. */
+function AllocationBar({ wallet, lp, lending, hide }: { wallet: number; lp: number; lending: number; hide: boolean }) {
+	const parts = [
+		{ name: 'Wallet', v: Math.max(0, wallet), cls: 'bg-orange-400' },
+		{ name: 'LP', v: Math.max(0, lp), cls: 'bg-sky-400' },
+		{ name: 'Lending', v: Math.max(0, lending), cls: 'bg-emerald-400' },
+	]
+	const sum = parts.reduce((a, p) => a + p.v, 0)
+	if (!(sum > 0)) return null
+	return (
+		<div className="mt-2 space-y-1.5 px-1">
+			<div className="flex h-1.5 overflow-hidden rounded-full bg-slate-800">
+				{parts.map((p) => (p.v > 0 ? <span key={p.name} className={p.cls} style={{ width: `${(p.v / sum) * 100}%` }} /> : null))}
+			</div>
+			<div className="flex flex-wrap gap-x-3 text-[11px] text-slate-400">
+				{parts.map((p) => {
+					const pct = (p.v / sum) * 100
+					return (
+						<span key={p.name} className="inline-flex items-center gap-1">
+							<span className={`h-1.5 w-1.5 rounded-full ${p.cls}`} />
+							{p.name} {hide ? '' : pct < 1 && pct > 0 ? '<1%' : `${pct.toFixed(0)}%`}
+						</span>
+					)
+				})}
+			</div>
+		</div>
+	)
+}
+
 function Tile({ name, value }: { name: string; value: string }) {
 	return (
 		<div className={`${card} px-3 py-2`}>
@@ -196,6 +276,14 @@ export function HomePage() {
 	const [hide, setHide] = useState(false)
 	const [chartView, setChartView] = useChartView()
 	const chartRef = useRef<PortfolioChartHandle>(null)
+	const openPositions = useAppStore((s) => s.openPositions)
+	const lpRows = useMemo(
+		() =>
+			openPositions
+				.filter((p) => !isNonClmmInventoryPosition(p) && !isEmptyLpPosition(p) && !isCetusVaultPosition(p))
+				.sort((a, b) => positionValueUsd(b) - positionValueUsd(a)),
+		[openPositions],
+	)
 
 	const loadingOf = (id: string) => m.sources.some((x) => x.id === id && x.status === 'loading')
 	const busyWallet = loadingOf('wallet')
@@ -318,6 +406,12 @@ export function HomePage() {
 					<Tile name="Net lending" value={money(nw?.netLendingUSD, hide, busyLending, cached?.lending ?? null)} />
 					<Tile name="Unclaimed" value={money(m.kpis.unclaimedUSD, hide, busyLp || busyLending, cached?.unclaimed ?? null)} />
 				</div>
+				<AllocationBar
+					wallet={nw?.walletAssetsUSD ?? cached?.wallet ?? 0}
+					lp={nw?.openLpUSD ?? cached?.lp ?? 0}
+					lending={nw?.netLendingUSD ?? cached?.lending ?? 0}
+					hide={hide}
+				/>
 			</Section>
 
 			{/* Attention */}
@@ -334,7 +428,17 @@ export function HomePage() {
 
 			{/* LP status */}
 			<Section
-				title="LP positions"
+				title={
+					c.all > 0 ? (
+						<span>
+							LP positions <span className="text-slate-300">{c.in + c.near}</span>
+							<span className="text-slate-600"> / {c.all}</span>
+							<span className="ml-1 normal-case tracking-normal text-slate-600">in range</span>
+						</span>
+					) : (
+						'LP positions'
+					)
+				}
 				right={
 					<button type="button" onClick={() => go('lp')} className="text-xs text-sky-400">
 						Open →
@@ -361,8 +465,10 @@ export function HomePage() {
 								<span><b className="text-amber-300">{c.near}</b> near edge</span>
 								<span><b className="text-sky-300">{c.above}</b> above</span>
 								<span><b className="text-violet-300">{c.below}</b> below</span>
-								<span className="text-slate-500">{c.empty} empty</span>
 							</div>
+							{lpRows.length > 0 ? (
+								<LpRangeList rows={lpRows} hide={hide} onOpen={(p) => navigate(`/lp/position/${p.id}`)} />
+							) : null}
 						</>
 					) : (
 						<p className="text-sm text-slate-500">{busyLp ? 'Loading…' : 'No open LP positions.'}</p>
