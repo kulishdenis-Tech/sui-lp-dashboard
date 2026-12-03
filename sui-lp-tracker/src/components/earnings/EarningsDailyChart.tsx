@@ -21,7 +21,7 @@ const axisUsd = (t: number) => (Math.abs(t) >= 1000 ? `$${+(t / 1000).toFixed(1)
 
 const SLOTS = 30
 const PAD = { t: 14, b: 34 }
-const COL = { fees: '#34d399', rewards: '#38bdf8', other: '#fbbf24', neg: '#f87171', line: '#e6b84a' }
+const COL = { lp: '#34d399', vault: '#a78bfa', lending: '#38bdf8', neg: '#f87171', line: '#e6b84a' }
 
 type Props = {
 	walletAddr: string | null | undefined
@@ -45,7 +45,8 @@ function Tile({ label, value, sub, tone, title }: { label: string; value: string
 }
 
 /**
- * Daily income (LP fees + rewards + vaults + lending) per Kyiv day.
+ * Daily income per Kyiv day: LP (fees + rewards), Vault (Multiply: interest − borrow cost + rewards),
+ * Lending (deposit interest − borrow interest + rewards). Measured snapshot to snapshot.
  * Bars: that day's income (left axis, $); line: running total for the period (right axis, % of capital).
  */
 export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 220, className, showTitle = true }: Props) {
@@ -79,7 +80,7 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 
 	const h = Math.max(150, height)
 	const innerH = h - PAD.t - PAD.b
-	const partsOf = (r: EarningsDailyRow) => [r.lpFees, r.lpRewards, r.vault + r.lending]
+	const partsOf = (r: EarningsDailyRow) => [r.lpFees + r.lpRewards, r.vault, r.lending]
 	const barMax = Math.max(0, ...points.map((r) => partsOf(r).reduce((a, v) => a + Math.max(0, v), 0)))
 	const barMin = Math.min(0, ...points.map((r) => partsOf(r).reduce((a, v) => a + Math.min(0, v), 0)))
 	const barTicks = niceTicks(barMin, barMax)
@@ -142,7 +143,7 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 					label="Today"
 					value={mask(signedUsd(today?.total ?? 0))}
 					sub={base > 0 ? mask(pct(((today?.total ?? 0) / base) * 100)) : 'since 00:00 Kyiv'}
-					title="Since 00:00 Kyiv time: LP fees + LP rewards + vault rewards + lending rewards."
+					title="Since 00:00 Kyiv time: LP (fees + rewards) + Vault + Lending (interest earned − interest paid + rewards)."
 					tone={(today?.total ?? 0) > 0 ? 'pos' : undefined}
 				/>
 				<Tile label="Yesterday" value={mask(signedUsd(yday?.total ?? 0))} sub={base > 0 ? mask(pct(((yday?.total ?? 0) / base) * 100)) : ''} />
@@ -191,9 +192,9 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 									{points.map((r, i) => {
 										const x = i * slotW + (slotW - bw) / 2
 										const parts = [
-											{ v: r.lpFees, c: COL.fees },
-											{ v: r.lpRewards, c: COL.rewards },
-											{ v: r.vault + r.lending, c: COL.other },
+											{ v: r.lpFees + r.lpRewards, c: COL.lp },
+											{ v: r.vault, c: COL.vault },
+											{ v: r.lending, c: COL.lending },
 										]
 										// Income stacks up from zero, losses (e.g. net borrow interest) stack down, each in its own colour.
 										let up = 0
@@ -284,16 +285,17 @@ export function EarningsDailyChart({ walletAddr, hideAmounts = false, height = 2
 						{hideAmounts ? null : (
 							<span className="text-slate-500">
 								{' '}
-								· fees {signedUsd(focus.lpFees)} · rewards {signedUsd(focus.lpRewards + focus.vault)} · lending {signedUsd(focus.lending)}
+								· LP {signedUsd(focus.lpFees + focus.lpRewards)} (fees {usd(focus.lpFees)}, rewards {usd(focus.lpRewards)}) · vault {signedUsd(focus.vault)} · lending {signedUsd(focus.lending)}
 								{base > 0 ? ` · ${pct((focus.total / base) * 100)} of capital` : ''}
 							</span>
 						)}
 					</span>
 				) : (
 					<span className="flex flex-wrap gap-x-3 text-slate-500">
-						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.fees }} />LP fees</span>
-						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.rewards }} />rewards</span>
-						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.other }} />vault + lending</span>
+						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.lp }} />LP</span>
+						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.vault }} />Vault</span>
+						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.lending }} />Lending</span>
+						<span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: COL.neg }} />cost</span>
 						<span><span className="mr-1 inline-block h-0.5 w-3 align-middle" style={{ background: COL.line }} />running total{base > 0 ? ' (% of capital)' : ''}</span>
 					</span>
 				)}
