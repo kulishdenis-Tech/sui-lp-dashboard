@@ -1,7 +1,7 @@
 {
   "name": "sui-dashboard",
   "private": true,
-  "version": "2.15.0",
+  "version": "2.15.1",
   "description": "SUI LP Tracker (5180) + Autopilot bot (5191)",
   "workspaces": [
     "sui-lp-tracker",
