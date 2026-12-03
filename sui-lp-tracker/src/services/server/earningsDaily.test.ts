@@ -28,6 +28,11 @@ describe('earningsDaily', () => {
 		expect(rows.map((r) => r.total)).toEqual([11, 24, 24, 15])
 		expect(rows.reduce((a, r) => a + r.total, 0)).toBe(74)
 	})
+	it('a claim is counted once even when the history lags the unclaimed drop', () => {
+		// 10 accrued, claim: unclaimed → 0 before history shows it (earned dips), then history catches up
+		const rows = buildDailyRows([s(t0, 0), s(t0 + H, 10), s(t0 + 2 * H, 0.5), s(t0 + 3 * H, 10.8), s(t0 + 4 * H, 11.5)])
+		expect(rows[0]!.total).toBe(11.5)
+	})
 	it('merge keeps old stored days and lets fresh rows win', () => {
 		const old = { day: '2026-11-01', total: 5, lpFees: 5, lpRewards: 0, vault: 0, lending: 0, capital: 100 }
 		const a = { day: '2026-12-01', total: 1, lpFees: 1, lpRewards: 0, vault: 0, lending: 0, capital: 100 }
