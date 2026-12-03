@@ -61,6 +61,8 @@ import {
 	type PortfolioChartHandle,
 } from '@/components/portfolioHistory/PortfolioChart'
 import { EarningsDailyChart } from '@/components/earnings/EarningsDailyChart'
+import { ChartViewTabs } from '@/components/earnings/ChartViewTabs'
+import { useChartView } from '@/components/earnings/useChartView'
 import { ValueChangeCardsRow } from '@/components/portfolioHistory/ValueChangeCard'
 import { PortfolioHistoryMeta } from '@/components/portfolioHistory/PortfolioHistoryMeta'
 import { isChartableSnapshot } from '@/utils/snapshotCompleteness'
@@ -324,6 +326,7 @@ export function OverviewLabPage() {
 	const [chartMode, setChartMode] = useState<ChartMode>('total')
 	const [viewportModified, setViewportModified] = useState(false)
 	const chartRef = useRef<PortfolioChartHandle>(null)
+	const [chartView, setChartView] = useChartView()
 	const [addrEpoch, setAddrEpoch] = useState(0)
 	const [lpFilter, setLpFilter] = useState<LpFilter>('all')
 
@@ -720,151 +723,158 @@ export function OverviewLabPage() {
 						</button>
 					</div>
 
-					{/* Row 2: chart controls — wrap whole groups, no hidden horizontal scroll */}
-					<div className="overview-lab__chart-toolbar flex flex-wrap items-center gap-2">
-						<div
-							className="inline-flex h-control-compact shrink-0 items-center gap-0.5 rounded-control border border-slate-700/50 bg-slate-950/40 p-0.5"
-							role="group"
-							aria-label="Chart mode"
-						>
-							{(
-								[
-									{
-										id: 'total' as const,
-										label: 'Total',
-										tip: 'Single portfolio value series from saved snapshots.',
-									},
-									{
-										id: 'components' as const,
-										label: 'Breakdown',
-										tip: 'Wallet, LP (incl. Aftermath), and Net Lending as separate series.',
-									},
-								] as const
-							).map((m) => {
-								const disabled = m.id === 'components' && !componentsAvailable
-								const selected = chartMode === m.id
-								return (
-									<button
-										key={m.id}
-										type="button"
-										disabled={disabled}
-										aria-pressed={selected}
-										title={disabled ? 'Breakdown unavailable' : m.tip}
-										onClick={() => setChartMode(m.id)}
-										className={[
-											'inline-flex h-full items-center rounded-[6px] px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45',
-											selected
-												? 'bg-sky-500/25 text-sky-200'
-												: 'text-slate-500 hover:text-slate-300',
-											disabled ? 'cursor-not-allowed opacity-40' : '',
-										].join(' ')}
-									>
-										{m.label}
-									</button>
-								)
-							})}
-						</div>
-						<div
-							className="inline-flex h-control-compact shrink-0 items-center gap-0.5 rounded-control border border-slate-700/50 bg-slate-950/40 p-0.5"
-							role="group"
-							aria-label="History range"
-						>
-							{RANGES.map((r) => (
+					<ChartViewTabs view={chartView} onChange={setChartView} className="border-b border-slate-800/80" />
+					{chartView === 'earnings' ? (
+						<EarningsDailyChart
+							walletAddr={walletAddr}
+							hideAmounts={hideAmounts}
+							height={280}
+							showTitle={false}
+						/>
+					) : (
+						<>
+							{/* Row 2: chart controls — wrap whole groups, no hidden horizontal scroll */}
+							<div className="overview-lab__chart-toolbar flex flex-wrap items-center gap-2">
+								<div
+									className="inline-flex h-control-compact shrink-0 items-center gap-0.5 rounded-control border border-slate-700/50 bg-slate-950/40 p-0.5"
+									role="group"
+									aria-label="Chart mode"
+								>
+									{(
+										[
+											{
+												id: 'total' as const,
+												label: 'Total',
+												tip: 'Single portfolio value series from saved snapshots.',
+											},
+											{
+												id: 'components' as const,
+												label: 'Breakdown',
+												tip: 'Wallet, LP (incl. Aftermath), and Net Lending as separate series.',
+											},
+										] as const
+									).map((m) => {
+										const disabled = m.id === 'components' && !componentsAvailable
+										const selected = chartMode === m.id
+										return (
+											<button
+												key={m.id}
+												type="button"
+												disabled={disabled}
+												aria-pressed={selected}
+												title={disabled ? 'Breakdown unavailable' : m.tip}
+												onClick={() => setChartMode(m.id)}
+												className={[
+													'inline-flex h-full items-center rounded-[6px] px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45',
+													selected
+														? 'bg-sky-500/25 text-sky-200'
+														: 'text-slate-500 hover:text-slate-300',
+													disabled ? 'cursor-not-allowed opacity-40' : '',
+												].join(' ')}
+											>
+												{m.label}
+											</button>
+										)
+									})}
+								</div>
+								<div
+									className="inline-flex h-control-compact shrink-0 items-center gap-0.5 rounded-control border border-slate-700/50 bg-slate-950/40 p-0.5"
+									role="group"
+									aria-label="History range"
+								>
+									{RANGES.map((r) => (
+										<button
+											key={r.id}
+											type="button"
+											onClick={() => setRange(r.id)}
+											aria-pressed={range === r.id}
+											className={[
+												'inline-flex h-full items-center rounded-[6px] px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45',
+												range === r.id
+													? 'bg-sky-500/25 text-sky-200'
+													: 'text-slate-500 hover:text-slate-300',
+											].join(' ')}
+										>
+											{r.label}
+										</button>
+									))}
+								</div>
+								{/* Reserved Reset slot — same height whether armed or not */}
 								<button
-									key={r.id}
 									type="button"
-									onClick={() => setRange(r.id)}
-									aria-pressed={range === r.id}
+									onClick={() => chartRef.current?.resetView()}
+									aria-hidden={!viewportModified}
+									tabIndex={viewportModified ? 0 : -1}
+									disabled={!viewportModified}
 									className={[
-										'inline-flex h-full items-center rounded-[6px] px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45',
-										range === r.id
-											? 'bg-sky-500/25 text-sky-200'
-											: 'text-slate-500 hover:text-slate-300',
+										'rounded-control h-control-compact shrink-0 border px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45',
+										viewportModified
+											? 'border-slate-600/70 bg-slate-900/40 text-slate-200 hover:border-slate-500 hover:text-white'
+											: 'pointer-events-none invisible border-transparent',
 									].join(' ')}
 								>
-									{r.label}
+									Reset View
 								</button>
-							))}
-						</div>
-						{/* Reserved Reset slot — same height whether armed or not */}
-						<button
-							type="button"
-							onClick={() => chartRef.current?.resetView()}
-							aria-hidden={!viewportModified}
-							tabIndex={viewportModified ? 0 : -1}
-							disabled={!viewportModified}
-							className={[
-								'rounded-control h-control-compact shrink-0 border px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45',
-								viewportModified
-									? 'border-slate-600/70 bg-slate-900/40 text-slate-200 hover:border-slate-500 hover:text-white'
-									: 'pointer-events-none invisible border-transparent',
-							].join(' ')}
-						>
-							Reset View
-						</button>
-						<PortfolioHistoryMeta
-							snapshots={snapshots}
-							range={range}
-							hideAmounts={hideAmounts}
-							className="min-w-0"
-						/>
-					</div>
+								<PortfolioHistoryMeta
+									snapshots={snapshots}
+									range={range}
+									hideAmounts={hideAmounts}
+									className="min-w-0"
+								/>
+							</div>
 
-					{histLoadError ? (
-						<div
-							role="alert"
-							className="flex flex-wrap items-center gap-2 text-sm text-amber-200"
-						>
-							<span>History unavailable — {histLoadError}</span>
-							<button
-								type="button"
-								onClick={() => reloadHistory()}
-								className="rounded-control h-control-compact border border-amber-600/50 bg-amber-950/40 px-2.5 text-xs font-medium text-amber-100 transition hover:border-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45"
-							>
-								Retry
-							</button>
-						</div>
-					) : null}
-					{histLoading && !histLoadedOnce ? (
-						<div className="h-[280px] animate-pulse rounded-lg bg-slate-800/35" />
-					) : (
-						<PortfolioChart
-							ref={chartRef}
-							snapshots={snapshots}
-							range={range}
-							hasAnyHistory={allSnapshots.length > 0}
-							mode={chartMode}
-							viewKey={walletAddr ?? ''}
-							componentsAvailable={componentsAvailable}
-							hideAmounts={hideAmounts}
-							loading={histLoading}
-							showMeta={false}
-							onViewportModifiedChange={setViewportModified}
-						/>
+							{histLoadError ? (
+								<div
+									role="alert"
+									className="flex flex-wrap items-center gap-2 text-sm text-amber-200"
+								>
+									<span>History unavailable — {histLoadError}</span>
+									<button
+										type="button"
+										onClick={() => reloadHistory()}
+										className="rounded-control h-control-compact border border-amber-600/50 bg-amber-950/40 px-2.5 text-xs font-medium text-amber-100 transition hover:border-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/45"
+									>
+										Retry
+									</button>
+								</div>
+							) : null}
+							{histLoading && !histLoadedOnce ? (
+								<div className="h-[280px] animate-pulse rounded-lg bg-slate-800/35" />
+							) : (
+								<PortfolioChart
+									ref={chartRef}
+									snapshots={snapshots}
+									range={range}
+									hasAnyHistory={allSnapshots.length > 0}
+									mode={chartMode}
+									viewKey={walletAddr ?? ''}
+									componentsAvailable={componentsAvailable}
+									hideAmounts={hideAmounts}
+									loading={histLoading}
+									showMeta={false}
+									onViewportModifiedChange={setViewportModified}
+								/>
+							)}
+							{chartMode === 'components' && !componentsAvailable ? (
+								<p className="text-xs text-slate-500">
+									<Tooltip tip="Need at least two saved snapshots with Wallet, LP, and Net Lending values.">
+										<span className="cursor-help underline decoration-dotted underline-offset-2">
+											Breakdown unavailable
+										</span>
+									</Tooltip>
+								</p>
+							) : null}
+							{liveParts?.incomplete ? (
+								<p className="text-[11px] text-amber-300/80">
+									<Tooltip tip="Some live sources are incomplete. New snapshots may be marked incomplete until loads succeed.">
+										<span className="cursor-help underline decoration-dotted underline-offset-2">
+											Some data is unavailable
+										</span>
+									</Tooltip>
+								</p>
+							) : null}
+						</>
 					)}
-					{chartMode === 'components' && !componentsAvailable ? (
-						<p className="text-xs text-slate-500">
-							<Tooltip tip="Need at least two saved snapshots with Wallet, LP, and Net Lending values.">
-								<span className="cursor-help underline decoration-dotted underline-offset-2">
-									Breakdown unavailable
-								</span>
-							</Tooltip>
-						</p>
-					) : null}
-					{liveParts?.incomplete ? (
-						<p className="text-[11px] text-amber-300/80">
-							<Tooltip tip="Some live sources are incomplete. New snapshots may be marked incomplete until loads succeed.">
-								<span className="cursor-help underline decoration-dotted underline-offset-2">
-									Some data is unavailable
-								</span>
-							</Tooltip>
-						</p>
-					) : null}
-					<EarningsDailyChart
-						walletAddr={walletAddr}
-						hideAmounts={hideAmounts}
-						className="border-t border-slate-800/80 pt-3"
-					/>
 					{(() => {
 						const capitalParts = [
 							{ label: 'Wallet', usd: Math.max(0, kpis.capital.walletUSD), color: '#fb923c' },
