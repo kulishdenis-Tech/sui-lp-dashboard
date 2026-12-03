@@ -4,6 +4,7 @@
  */
 import {
 	earnedDelta,
+	rewardCoinsDelta,
 	totalLendingEarned,
 	type EarningsSample,
 	type LendingEarned,
@@ -54,7 +55,11 @@ export function vaultEarned(from: EarningsSample, to: EarningsSample): number | 
 	for (const v of to.vaults) {
 		const a = from.vaults.find((x) => x.id === v.id)
 		if (!a) continue
-		if (a.pending != null && v.pending != null) {
+		if (a.rwTok && v.rwTok && a.claimed != null && v.claimed != null) {
+			// Rewards in coins at this snapshot's prices + claimed in between.
+			sum += rewardCoinsDelta(a.rwTok, v.rwTok, a.claimed, v.claimed)
+			any = true
+		} else if (a.pending != null && v.pending != null) {
 			sum += Math.max(0, v.pending + (v.claimed ?? 0) - (a.pending + (a.claimed ?? 0)))
 			any = true
 		}

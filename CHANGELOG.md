@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.1
+
+- Lending and Vault rewards are measured in coins too: unclaimed reward coins gained × that snapshot's price + what was claimed in between (USD at claim). A reward-token price move is no longer income or loss; a claim cancels out.
+- Lending intervals without per-coin data (samples before 2026-12-03 ~10:00 Kyiv) are no longer counted — their USD totals swung with prices. Earlier days show lending as $0 (unknown) instead of noise.
+
 ## 2.15.0
 
 - Daily earnings split into three, as in the app's tabs: **LP** (Positions: fees + rewards), **Vault** (Vaults: Current Multiply — collateral interest − debt interest + rewards) and **Lending** (Lending tab: deposit interest − borrow interest + supply/borrow rewards). Costs show as red bars below zero.

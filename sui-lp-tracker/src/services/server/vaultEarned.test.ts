@@ -23,3 +23,13 @@ describe('vaultEarned (Multiply)', () => {
 		expect(vaultEarned(smp(0, vault(40000, 30000, 5, 0)), smp(1, vault(40000, 30000, 0.1, 5)))).toBeCloseTo(0.1)
 	})
 })
+
+describe('vaultEarned rewards in coins', () => {
+	it('price move on unclaimed rewards is not income; claim cancels', () => {
+		const v = (amt: number, px: number, claimed: number): VaultSample => ({
+			id: 'm', label: 'M', valueUSD: 1, pending: amt * px, claimed, coll: [100, 1], debt: [50, 1], rwTok: amt ? { R: [amt, px] } : {},
+		})
+		expect(vaultEarned(smp(0, v(10, 2, 0)), smp(1, v(10.5, 1, 0)))).toBeCloseTo(0.5)
+		expect(vaultEarned(smp(0, v(10.5, 1, 0)), smp(1, v(0, 1, 10.5)))).toBeCloseTo(0)
+	})
+})

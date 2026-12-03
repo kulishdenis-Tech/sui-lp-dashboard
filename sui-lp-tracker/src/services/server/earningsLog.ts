@@ -53,6 +53,8 @@ export type VaultSample = {
 	 */
 	coll?: [number, number] | null
 	debt?: [number, number] | null
+	/** Unclaimed rewards in coins (coinType → [coins, USD per coin]) at this snapshot. */
+	rwTok?: Record<string, [number, number]> | null
 }
 
 export type LendingBookSample = {
@@ -77,6 +79,46 @@ export type LendingBookSample = {
 	itok?: Record<string, [number, number]>
 	/** Claimed (USD at claim) + unclaimed lending rewards. */
 	rwUSD?: number
+	/** Unclaimed rewards in coins: coinType → [coins, USD per coin] at this snapshot. */
+	rwTok?: Record<string, [number, number]>
+	/** Rewards already claimed, USD at claim time. */
+	clUSD?: number
+}
+
+/** Unclaimed rewards grouped by coin: coinType → [coins, USD per coin]. */
+export function rewardCoins<T>(
+	rows: readonly T[],
+	pick: (r: T) => [string, number | null | undefined, number | null | undefined],
+): Record<string, [number, number]> {
+	const out: Record<string, [number, number]> = {}
+	for (const r of rows) {
+		const [coin, amt, usd] = pick(r)
+		if (!coin || amt == null || usd == null || !Number.isFinite(amt) || !Number.isFinite(usd) || amt <= 0) continue
+		const prev = out[coin]
+		const coins = (prev?.[0] ?? 0) + amt
+		out[coin] = [coins, ((prev ? prev[0] * prev[1] : 0) + usd) / coins]
+	}
+	return out
+}
+
+/**
+ * Change in rewards between two snapshots, in coins at the later snapshot's prices, plus what was
+ * claimed in between (USD at claim). A claim moves coins from "unclaimed" to "claimed": it cancels out.
+ */
+export function rewardCoinsDelta(
+	a: Record<string, [number, number]>,
+	b: Record<string, [number, number]>,
+	claimedA: number,
+	claimedB: number,
+): number {
+	let d = claimedB - claimedA
+	for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+		const before = a[k]?.[0] ?? 0
+		const after = b[k]?.[0] ?? 0
+		const px = b[k]?.[1] ?? a[k]?.[1] ?? 0
+		d += (after - before) * px
+	}
+	return d
 }
 
 /** Coin interest per open position, keyed by side + coin type. Positions without a cost basis are skipped. */
@@ -175,6 +217,10 @@ export function buildEarningsSample(
 				claimed: cm.claimedStatus === 'unavailable' ? null : (fin(cm.claimedRewardsUsd) ?? 0),
 				coll: leg(cm.collateral),
 				debt: leg(cm.debt),
+				rwTok:
+					cm.rewardsStatus === 'unavailable'
+						? null
+						: rewardCoins(cm.claimableRewards, (r) => [r.coinType, r.amount, r.amountUsd]),
 			})
 			continue
 		}
@@ -235,6 +281,8 @@ export function buildEarningsSample(
 			rwUSD: b.cashflowUsd
 				? (fin(b.cashflowUsd.claimedRewardsUSD) ?? 0) + (b.rewardsToClaim ?? []).reduce((a, r) => a + (fin(r.valueUSD) ?? 0), 0)
 				: undefined,
+			rwTok: b.cashflowUsd ? rewardCoins(b.rewardsToClaim ?? [], (r) => [r.coinType, r.amount, r.valueUSD]) : undefined,
+			clUSD: b.cashflowUsd ? (fin(b.cashflowUsd.claimedRewardsUSD) ?? 0) : undefined,
 		})
 	}
 	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out, lending, vaults }
@@ -325,8 +373,10 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 	const cap = Math.max(1, b.netUSD) * 0.05 * Math.max(spanDays, 0.1)
 	// Measured, snapshot to snapshot: interest added to the deposits (coins) − interest added to the debt
 	// (coins), at this snapshot's prices, plus rewards for supplying and borrowing (claimed + unclaimed).
-	if (a?.itok && b.itok && a.rwUSD != null && b.rwUSD != null) {
-		let d = b.rwUSD - a.rwUSD
+	const coinRewards =
+		a?.rwTok && b.rwTok && a.clUSD != null && b.clUSD != null ? rewardCoinsDelta(a.rwTok, b.rwTok, a.clUSD, b.clUSD) : null
+	if (a?.itok && b.itok && (coinRewards != null || (a.rwUSD != null && b.rwUSD != null))) {
+		let d = coinRewards ?? b.rwUSD! - a.rwUSD!
 		for (const [k, [amt, px]] of Object.entries(b.itok)) {
 			const before = a.itok[k]
 			if (!before) continue // opened in between: no baseline yet
@@ -334,11 +384,7 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 		}
 		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
 	}
-	// Older samples (USD totals only, before per-coin data): difference of the cashflow totals.
-	if (a?.cumulative != null && b.cumulative != null) {
-		const d = b.cumulative - a.cumulative
-		if (Math.abs(d) <= cap) return { usd: d, estimated: false }
-	}
+	// Older samples carry USD totals only; those swing with prices, so they are not counted.
 	return null
 }
 
