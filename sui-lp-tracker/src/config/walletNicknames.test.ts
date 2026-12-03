@@ -81,3 +81,14 @@ describe('wallet nicknames', () => {
 		expect(readNicknameOverrides(file)).toEqual({ [addr]: 'Lab' })
 	})
 })
+
+describe('walletsFromServer', () => {
+	it('keeps server addresses even when the browser build has no watchlist', async () => {
+		const { walletsFromServer } = await import('@/config/walletNicknames')
+		const a = `0x${'a'.repeat(64)}`
+		expect(walletsFromServer([{ address: a.toUpperCase().replace('0X', '0x'), nickname: ' Main ' }, { address: 'bad', nickname: 'x' }])).toEqual([
+			{ address: a, nickname: 'Main' },
+		])
+		expect(walletsFromServer(null)).toBeNull()
+	})
+})

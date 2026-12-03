@@ -5,6 +5,8 @@ import { useCurrentAccount } from '@mysten/dapp-kit-react'
 import { useShallow } from 'zustand/react/shallow'
 import { PageShell } from '@/components/ui/PageShell'
 import { MetricValueWithPartial } from '@/components/ui/PartialDataMark'
+import { PositionRangeBar } from '@/components/positions/PositionRangeBar'
+import { rangeBarToneForCascade } from '@/utils/rangeBarTone'
 import { ProtocolIcon } from '@/components/ui/ProtocolIcon'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useAppStore } from '@/store/appStore'
@@ -36,8 +38,6 @@ import {
 	countLpFilters,
 	analyzeValueChangeForRange,
 	formatSharePct,
-	overviewDebtParts,
-	overviewTotalDebt,
 	type CascadeBand,
 	type LpFilterCounts,
 } from '@/pages/overviewLab/overviewMetrics'
@@ -128,6 +128,26 @@ type LpDisplayRow = {
 	isCascade: boolean
 }
 
+/** Range bar for a row: the position itself, or the union of a cascade's bands (as in the LP tab). */
+function RowRangeBar({ row }: { row: LpDisplayRow }) {
+	if (row.protocol === 'aftermath' || row.protocol === 'flowx') return <span className="text-xs text-slate-600">—</span>
+	if (!row.isCascade || row.members.length <= 1) {
+		const m = row.members[0]
+		return m ? <PositionRangeBar p={m} /> : null
+	}
+	const head = row.members.find((m) => !isEmptyLpPosition(m)) ?? row.members[0]!
+	const tone = rangeBarToneForCascade(row.members)
+	const union: OpenPosition = {
+		...head,
+		id: `${row.id}:range`,
+		tickLower: Math.min(...row.members.map((m) => Math.min(m.tickLower, m.tickUpper))),
+		tickUpper: Math.max(...row.members.map((m) => Math.max(m.tickLower, m.tickUpper))),
+		status: tone === 'out' ? 'out_of_range' : 'in_range',
+		priceRangeOverride: undefined,
+	}
+	return <PositionRangeBar p={union} tone={tone} />
+}
+
 function FilterShareBar({ counts }: { counts: LpFilterCounts }) {
 	if (counts.all <= 0) return null
 	const parts = [
@@ -203,11 +223,21 @@ function OverviewPositions({
 				<p className="px-4 py-6 text-sm text-slate-500">No positions in this filter.</p>
 			) : (
 				<table className="rt-cards overview-lab__lp-table">
+					{/* Fixed widths: switching filters must not make the columns jump. */}
+					<colgroup>
+						<col style={{ width: '22%' }} />
+						<col style={{ width: '13%' }} />
+						<col style={{ width: '9%' }} />
+						<col style={{ width: '30%' }} />
+						<col style={{ width: '13%' }} />
+						<col style={{ width: '13%' }} />
+					</colgroup>
 					<thead>
 						<tr>
 							<th>Pair</th>
 							<th>Protocol</th>
 							<th>Status</th>
+							<th>Range</th>
 							<th className="num">Value</th>
 							<th className="num">Unclaimed</th>
 						</tr>
@@ -253,6 +283,9 @@ function OverviewPositions({
 										<td data-label="Status">
 											<StatusPill band={row.band} />
 										</td>
+										<td data-label="Range" className="overview-lab__range-cell">
+											<RowRangeBar row={row} />
+										</td>
 										<td data-label="Value" className="num overview-lab__money tabular-nums text-sm text-slate-200">
 											{row.valuePartial ? (
 												<MetricValueWithPartial value={money(row.value, hideAmounts)} partial />
@@ -283,6 +316,11 @@ function OverviewPositions({
 													<td data-label="Protocol" className="text-xs text-slate-500">{protocolLabel(member.protocol)}</td>
 													<td data-label="Status">
 														<StatusPill band={lpBand(member)} />
+													</td>
+													<td data-label="Range" className="overview-lab__range-cell">
+														{member.protocol === 'aftermath' || member.protocol === 'flowx' ? null : (
+															<PositionRangeBar p={member} />
+														)}
 													</td>
 													<td data-label="Value" className="num overview-lab__money tabular-nums text-sm text-slate-300">
 														{money(positionValueUsdOrNull(member), hideAmounts)}
@@ -378,7 +416,6 @@ export function OverviewLabPage() {
 		() => allOpenPositions.filter((p) => !isNonClmmInventoryPosition(p)),
 		[allOpenPositions],
 	)
-	const inventoryCount = allOpenPositions.length - openPositions.length
 
 	const {
 		snapshots,
@@ -621,15 +658,6 @@ export function OverviewLabPage() {
 			),
 		)
 	}, [riskRows, openPositions, lendingSnapshot, naviSnapshot, suilendSnapshot, scallopSnapshot, addrEpoch])
-	const debtParts = useMemo(
-		() =>
-			overviewDebtParts(
-				[lendingSnapshot, naviSnapshot, currentSnapshot, suilendSnapshot, scallopSnapshot],
-				riskPositions,
-			),
-		[lendingSnapshot, naviSnapshot, currentSnapshot, suilendSnapshot, scallopSnapshot, riskPositions],
-	)
-	const totalDebt = overviewTotalDebt(lendingDebt, debtParts.multiplyUSD)
 	const staleLine = staleAttentionLabel(sources)
 
 	const goLending = () => {
@@ -683,12 +711,6 @@ export function OverviewLabPage() {
 				loading={lendingStillLoading}
 				rows={riskRows}
 				suiPriceUsd={suiPriceUsd}
-				summary={{
-					supplied: money(lendingSupplied, hideAmounts),
-					borrowed: money(lendingDebt, hideAmounts),
-					vault: money(debtParts.multiplyUSD, hideAmounts),
-					lowestText: lowestHf ? `${formatHealthFactor(lowestHf.hf)} ${lowestHf.label}` : null,
-				}}
 			/>
 
 			{/* Hero: Net Worth + history chart | KPIs → Value Change → Range */}
@@ -874,57 +896,57 @@ export function OverviewLabPage() {
 							) : null}
 						</>
 					)}
-					{(() => {
-						const capitalParts = [
-							{ label: 'Wallet', usd: Math.max(0, kpis.capital.walletUSD), color: '#fb923c' },
-							{ label: 'LP', usd: Math.max(0, kpis.capital.lpUSD), color: '#38bdf8' },
-							{ label: 'Lending', usd: Math.max(0, kpis.capital.lendingUSD), color: '#34d399' },
-						]
-						const capitalSum = capitalParts.reduce((s, p) => s + p.usd, 0)
-						if (!(capitalSum > 0)) return null
-						return (
-							<div>
-								<Tooltip tip="Current live mix — the chart above is saved history, not this bar.">
-									<p className="mb-1 cursor-help text-[10px] font-medium uppercase tracking-wider text-slate-500 underline decoration-dotted underline-offset-2">
-										Allocation
-									</p>
-								</Tooltip>
-								<div className="overview-lab__mix" role="img" aria-label="Capital allocation">
-									{capitalParts.map((p) => {
-										const w = (p.usd / capitalSum) * 100
-										if (w <= 0) return null
-										return (
-											<span
-												key={p.label}
-												style={{
-													width: `${Math.max(w, w > 0 && w < 1 ? 1 : w)}%`,
-													background: p.color,
-												}}
-											/>
-										)
-									})}
-								</div>
-								<div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
-									{capitalParts.map((p) => (
-										<span key={p.label} className="inline-flex items-center gap-1">
-											<span
-												className="inline-block h-1.5 w-1.5 rounded-full"
-												style={{ background: p.color }}
-											/>
-											{p.label}{' '}
-											<span className="overview-lab__money tabular-nums" aria-hidden={hideAmounts}>
-												{formatSharePct(p.usd, capitalSum)}
-												{hideAmounts ? '' : ` · ${formatUSDAdaptive(p.usd)}`}
-											</span>
-										</span>
-									))}
-								</div>
-							</div>
-						)
-					})()}
 				</section>
 
 				<div className="overview-lab__kpi-col overview-lab__enter overview-lab__enter--2 flex min-w-0 flex-col gap-3">
+					{(() => {
+							const capitalParts = [
+								{ label: 'Wallet', usd: Math.max(0, kpis.capital.walletUSD), color: '#fb923c' },
+								{ label: 'LP', usd: Math.max(0, kpis.capital.lpUSD), color: '#38bdf8' },
+								{ label: 'Lending', usd: Math.max(0, kpis.capital.lendingUSD), color: '#34d399' },
+							]
+							const capitalSum = capitalParts.reduce((s, p) => s + p.usd, 0)
+							if (!(capitalSum > 0)) return null
+							return (
+								<div className="overview-lab__panel overview-lab__panel--quiet p-3">
+									<Tooltip tip="Current live mix of capital (not the saved chart history).">
+										<p className="mb-1 cursor-help text-[10px] font-medium uppercase tracking-wider text-slate-500 underline decoration-dotted underline-offset-2">
+											Allocation
+										</p>
+									</Tooltip>
+									<div className="overview-lab__mix" role="img" aria-label="Capital allocation">
+										{capitalParts.map((p) => {
+											const w = (p.usd / capitalSum) * 100
+											if (w <= 0) return null
+											return (
+												<span
+													key={p.label}
+													style={{
+														width: `${Math.max(w, w > 0 && w < 1 ? 1 : w)}%`,
+														background: p.color,
+													}}
+												/>
+											)
+										})}
+									</div>
+									<div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+										{capitalParts.map((p) => (
+											<span key={p.label} className="inline-flex items-center gap-1">
+												<span
+													className="inline-block h-1.5 w-1.5 rounded-full"
+													style={{ background: p.color }}
+												/>
+												{p.label}{' '}
+												<span className="overview-lab__money tabular-nums" aria-hidden={hideAmounts}>
+													{formatSharePct(p.usd, capitalSum)}
+													{hideAmounts ? '' : ` · ${formatUSDAdaptive(p.usd)}`}
+												</span>
+											</span>
+										))}
+									</div>
+								</div>
+							)
+						})()}
 					<div className="overview-lab__kpi-grid overview-lab__kpi-grid--primary grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
 						{(
 							[
@@ -1003,14 +1025,13 @@ export function OverviewLabPage() {
 								Active Positions
 							</p>
 							<div className="mt-1">
-								<span className="overview-lab__kpi-value text-xl font-semibold text-slate-100">
-									{kpis.range.active}
-								</span>
-								{kpis.range.empty > 0 ? (
-									<span className="mt-0.5 block text-[11px] text-slate-500">
-										{kpis.range.empty} empty
+								<Tooltip tip="Positions in range of all funded LP positions (empty NFTs not counted).">
+									<span className="overview-lab__kpi-value cursor-help text-xl font-semibold text-slate-100">
+										{kpis.range.inRange + kpis.range.nearEdge}
+										<span className="text-slate-500"> / {kpis.range.active}</span>
 									</span>
-								) : null}
+								</Tooltip>
+								<span className="mt-0.5 block text-[11px] text-slate-500">in range</span>
 							</div>
 						</div>
 					</div>
@@ -1040,14 +1061,6 @@ export function OverviewLabPage() {
 				hideAmounts={hideAmounts}
 				onOpen={(id) => navigate(`/lp/position/${encodeURIComponent(id)}`)}
 			/>
-			{inventoryCount > 0 ? (
-				<p className="-mt-1 px-1 text-[11px] text-slate-500">
-					{inventoryCount} other DeFi {inventoryCount === 1 ? 'object' : 'objects'} (unsupported / staking) —{' '}
-					<button type="button" className="text-sky-400 hover:text-sky-300" onClick={() => setActiveTab('lp')}>
-						see LP tab
-					</button>
-				</p>
-			) : null}
 
 			{/* Bottom row: LP by protocol · Token exposure · Lending */}
 			<div className="overview-lab__enter overview-lab__enter--3 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -1193,18 +1206,6 @@ export function OverviewLabPage() {
 							<dt className="text-[11px] text-slate-500">Borrowed</dt>
 							<dd className="overview-lab__money tabular-nums text-rose-300/90">
 								{money(lendingDebt, hideAmounts)}
-							</dd>
-						</div>
-						<div className="flex items-baseline justify-between gap-3">
-							<dt className="text-[11px] text-slate-500">Vault</dt>
-							<dd className="overview-lab__money tabular-nums text-rose-300/90">
-								{money(debtParts.multiplyUSD, hideAmounts)}
-							</dd>
-						</div>
-						<div className="flex items-baseline justify-between gap-3">
-							<dt className="text-[11px] text-slate-500">Total debt</dt>
-							<dd className="overview-lab__money tabular-nums text-rose-300/90">
-								{money(totalDebt, hideAmounts)}
 							</dd>
 						</div>
 						<div className="flex items-baseline justify-between gap-3">

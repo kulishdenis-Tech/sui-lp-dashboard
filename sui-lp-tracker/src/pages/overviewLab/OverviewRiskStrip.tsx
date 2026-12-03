@@ -1,32 +1,19 @@
-import { formatHealthFactor } from '@/config/lendingHealthFactorThresholds'
 import {
-	lowestCurrentHealthFactor,
 	riskRowFigures,
 	type OverviewRiskRow,
 } from '@/pages/overviewLab/overviewRisk'
-
-export interface RiskSummaryLine {
-	supplied: string
-	borrowed: string
-	vault: string
-	lowestText: string | null
-}
 
 /** Isolated Current markets with debt, then each Multiplier vault. */
 export function OverviewRiskStrip({
 	rows,
 	suiPriceUsd,
-	summary,
 	loading = false,
 }: {
 	rows: readonly OverviewRiskRow[]
 	suiPriceUsd: number | null
-	summary: RiskSummaryLine
 	/** Lending still loading: do not claim there are no positions. */
 	loading?: boolean
 }) {
-	const lowest = lowestCurrentHealthFactor(rows)
-	const lowestText = summary.lowestText ?? (lowest ? `${formatHealthFactor(lowest.hf)} ${lowest.label}` : null)
 	return (
 		<section aria-label="Lending risk" className="overview-lab__panel overview-lab__panel--quiet px-3 py-2.5">
 			<p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-500">Risk</p>
@@ -74,20 +61,6 @@ export function OverviewRiskStrip({
 					</table>
 				</div>
 			)}
-			<p className="mt-1.5 text-[11px] text-slate-500">
-				Supplied <span className="overview-lab__money tabular-nums text-slate-300">{summary.supplied}</span>
-				{' · '}
-				Borrowed <span className="overview-lab__money tabular-nums text-slate-300">{summary.borrowed}</span>
-				{' · '}
-				Vault <span className="overview-lab__money tabular-nums text-slate-300">{summary.vault}</span>
-				{lowestText ? (
-					<>
-						{' · '}
-						Lowest HF <span className="tabular-nums text-slate-200">{lowestText}</span>
-					</>
-				) : null}
-				<span> (Current lending, all wallets)</span>
-			</p>
 		</section>
 	)
 }

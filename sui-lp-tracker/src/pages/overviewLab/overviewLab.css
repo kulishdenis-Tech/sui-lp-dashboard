@@ -380,6 +380,7 @@
 
 .overview-lab__lp-table {
 	width: 100%;
+	table-layout: fixed;
 	border-collapse: collapse;
 	font-size: 13px;
 }
@@ -514,3 +515,15 @@
 .overview-lab__attn-item--warn { border-left-color: rgb(251 191 36 / 0.75); }
 .overview-lab__attn-item--critical { border-left-color: rgb(251 113 133 / 0.85); }
 .overview-lab__attn-item--info { border-left-color: rgb(56 189 248 / 0.5); }
+
+.overview-lab__lp-table td {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.overview-lab__lp-table td.overview-lab__range-cell {
+	white-space: normal;
+	padding-top: 0.3rem;
+	padding-bottom: 0.3rem;
+}
