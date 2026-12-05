@@ -113,8 +113,12 @@ class OkxConnectWallet implements Wallet {
 	}
 
 	#setAccount(acc: ReadonlyWalletAccount | null) {
+		const prev = this.#accounts[0]?.address ?? null
+		const next = acc?.address ?? null
 		this.#accounts = acc ? [acc] : []
-		this.#listeners.forEach((l) => l({ accounts: this.#accounts }))
+		// Only a real change is an event. Announcing "still no account" after a silent auto-connect
+		// made dapp-kit retry the auto-connect at once — an endless loop that froze the page.
+		if (prev !== next) this.#listeners.forEach((l) => l({ accounts: this.#accounts }))
 	}
 
 	#on: StandardEventsFeature['standard:events']['on'] = (event, listener) => {
@@ -132,7 +136,7 @@ class OkxConnectWallet implements Wallet {
 			await ui.openModal({ namespaces: { sui: { chains: [CHAIN] } } })
 			acc = accountFromSession(ui)
 		}
-		okxLog(`connect: ${acc ? 'connected' : 'no account'}`)
+		if (acc || !input?.silent) okxLog(`connect: ${acc ? 'connected' : 'no account'}`)
 		this.#setAccount(acc)
 		return { accounts: this.#accounts }
 	}

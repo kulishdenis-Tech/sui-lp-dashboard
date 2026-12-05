@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.3
+
+- Fix: the page froze while connecting when the browser remembered the "OKX App (mobile)" wallet but the OKX session had expired. The silent auto-connect announced a wallet "change" even with no account, dapp-kit retried at once, and the loop never ended (seen on the phone app and on the ts.net address). The adapter now announces a change only when the account really changes.
+
 ## 2.15.2
 
 - Daily earnings legend: "cost" → "net loss", shown only when the period has a day where Lending or Vault went negative (borrow interest is already netted inside them).

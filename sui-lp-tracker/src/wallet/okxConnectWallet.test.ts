@@ -64,6 +64,17 @@ describe('OKX Connect wallet standard adapter', () => {
 		expect(res.accounts[0].address).toBe('0xabc')
 	})
 
+	it('a silent connect with no session does not announce a change (no auto-connect loop)', async () => {
+		const w = getWallets().get().find((x) => x.name === 'OKX App (mobile)')!
+		await (w.features['standard:disconnect'] as { disconnect: () => Promise<void> }).disconnect()
+		const changes = vi.fn()
+		const off = (w.features['standard:events'] as { on: (e: string, l: () => void) => () => void }).on('change', changes)
+		const connect = w.features['standard:connect'] as { connect: (i?: { silent?: boolean }) => Promise<unknown> }
+		for (let i = 0; i < 5; i++) await connect.connect({ silent: true })
+		expect(changes).not.toHaveBeenCalled()
+		off()
+	})
+
 	it('signPersonalMessage forwards text and returns the wallet signature', async () => {
 		const w = getWallets().get().find((x) => x.name === 'OKX App (mobile)')!
 		request.mockResolvedValue({ result: 'SIG' })
