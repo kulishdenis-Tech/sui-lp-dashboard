@@ -1,12 +1,24 @@
 package com.denys.suilpwidget
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
 
 class MainActivity : Activity() {
+    private var healthUpdater: (() -> Unit)? = null
+
+    override fun onResume() {
+        super.onResume()
+        healthUpdater?.invoke()
+        RefreshWorker.schedule(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = (16 * resources.displayMetrics.density).toInt()
@@ -35,6 +47,30 @@ class MainActivity : Activity() {
         root.addView(label("Wallet address")); root.addView(wallet)
         root.addView(label("App to open on tap (installed app name, e.g. SUI LP)")); root.addView(appName)
         root.addView(save); root.addView(status)
+
+        // Health: when the widget last got data, and whether the phone may stop its background refresh.
+        val health = TextView(this).apply { setTextColor(Color.parseColor("#E8EDF3")); setPadding(0, pad, 0, 0) }
+        val battery = Button(this).apply {
+            text = "Allow background refresh"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                } catch (e: Exception) {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
+        }
+        fun refreshHealth() {
+            val at = Store.fetchedAt(this)
+            val ago = if (at == 0L) "never" else "${(System.currentTimeMillis() - at) / 60000} min ago"
+            val err = Store.error(this)?.let { "\nLast error: $it (is Tailscale connected?)" } ?: ""
+            val pm = getSystemService(PowerManager::class.java)
+            val free = pm?.isIgnoringBatteryOptimizations(packageName) == true
+            health.text = "Last update: $ago$err\nBackground refresh: " + if (free) "allowed" else "may be paused by battery saver"
+            battery.visibility = if (free) android.view.View.GONE else android.view.View.VISIBLE
+        }
+        root.addView(health); root.addView(battery)
+        healthUpdater = ::refreshHealth
         root.addView(TextView(this).apply {
             setTextColor(Color.parseColor("#8A94A3")); textSize = 12f; setPadding(0, pad, 0, 0)
             text = "Long-press the home screen → Widgets → SuiLP Widget. Needs Tailscale connected."
