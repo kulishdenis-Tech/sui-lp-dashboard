@@ -67,7 +67,10 @@ class SuiWidget : GlanceAppWidget() {
             val pct24 = d24?.optDouble("pct", 0.0)
             val c24 = if ((abs24 ?: 0.0) >= 0) GREEN else RED
             val stale = err != null || System.currentTimeMillis() - fetchedAt > 60 * 60 * 1000
-            val title = "Net worth" + if (stale) " · stale" else ""
+            // Stale: show when the last good update was, so it is clear how old the numbers are.
+            val title = "Net worth" + if (stale && fetchedAt > 0) " · " + java.text.SimpleDateFormat(
+                if (System.currentTimeMillis() - fetchedAt > 20 * 60 * 60 * 1000) "dd.MM HH:mm" else "HH:mm", Locale.US
+            ).format(java.util.Date(fetchedAt)) else if (stale) " · offline" else ""
             val titleColor = if (stale) AMBER else MUTED
 
             val hf = d.optJSONObject("minHf")
@@ -131,6 +134,14 @@ class SuiWidget : GlanceAppWidget() {
 class SuiWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SuiWidget()
 
+    // Backup trigger: the system's own widget update (every 30 min) re-arms the background job and
+    // fetches now, in case the phone's battery saver stopped the 15-min job.
+    override fun onUpdate(context: Context, appWidgetManager: android.appwidget.AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        RefreshWorker.schedule(context)
+        RefreshWorker.now(context)
+    }
+
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         RefreshWorker.schedule(context)
@@ -140,6 +151,14 @@ class SuiWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class SuiWidgetLargeReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SuiWidget()
+
+    // Backup trigger: the system's own widget update (every 30 min) re-arms the background job and
+    // fetches now, in case the phone's battery saver stopped the 15-min job.
+    override fun onUpdate(context: Context, appWidgetManager: android.appwidget.AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        RefreshWorker.schedule(context)
+        RefreshWorker.now(context)
+    }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
