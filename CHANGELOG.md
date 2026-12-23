@@ -1,8 +1,12 @@
 # Changelog
 
+## 2.16.2
+
+- The list of files to preload runs before the stylesheet, so the page's code is requested one round trip earlier. The prepared compressed copies include gzip (the plain Tailscale address is HTTP, where browsers do not ask for Brotli).
+
 ## 2.16.1
 
-- The first open after a deploy no longer waits ~3 s for the server to compress the scripts: the build is compressed in the background right after start, and about 10% smaller than before.
+- The build is compressed in the background right after start instead of on the first request, and is about 10% smaller.
 - A closed position whose PnL is unknown although all its deposits and withdrawals have prices is calculated again by the history sync (one old price can be unavailable for a moment), keeping the prices already stored.
 - "Closed positions" shows its count only when the list has loaded; mobile rows show `SUI/USDC 0.175%` instead of `SUI+USDC · 0.18%`, with PnL aligned to the right.
 

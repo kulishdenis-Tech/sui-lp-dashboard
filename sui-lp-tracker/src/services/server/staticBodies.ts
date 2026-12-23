@@ -1,15 +1,15 @@
 /**
- * Compressed copies of the built files. The first visitor after a deploy used to wait ~3 s while the server
- * compressed half a megabyte of scripts for him, one after another on the main thread. Now `warm()` prepares
- * strong copies in the background, and a request that comes earlier gets a quick one.
+ * Compressed copies of the built files. They used to be compressed on the first request, one after another on
+ * the main thread. Now `warm()` prepares strong copies in the background, and an earlier request gets a quick one.
  */
 import { readFileSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { brotliCompress, brotliCompressSync, constants as zc, gzipSync } from 'node:zlib'
+import { brotliCompress, brotliCompressSync, constants as zc, gzip, gzipSync } from 'node:zlib'
 import type { Encoding } from '@/services/server/httpCompress'
 
 const brotliAsync = promisify(brotliCompress)
+const gzipAsync = promisify(gzip)
 const brotliParams = (quality: number, size: number) => ({
 	params: { [zc.BROTLI_PARAM_QUALITY]: quality, [zc.BROTLI_PARAM_SIZE_HINT]: size },
 })
@@ -41,7 +41,10 @@ export function createStaticBodies() {
 			return e.br
 		},
 
-		/** Strong Brotli copies, one file at a time on zlib's own thread. */
+		/**
+		 * Strong copies, one file at a time on zlib's own thread. Gzip as well: browsers ask for Brotli only over
+		 * HTTPS, and the plain Tailscale address is HTTP.
+		 */
 		async warm(files: readonly string[]): Promise<number> {
 			let done = 0
 			for (const file of files) {
@@ -49,6 +52,7 @@ export function createStaticBodies() {
 					const e = entryFor(file)
 					if (e.best) continue
 					const raw = await readFile(file)
+					e.gzip = await gzipAsync(raw, { level: 9 })
 					e.br = await brotliAsync(raw, brotliParams(BEST, raw.length))
 					e.best = true
 					done++
