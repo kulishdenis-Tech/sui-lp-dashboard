@@ -232,8 +232,8 @@ export function LpModule() {
 					}
 					emptyHint={
 						filter !== 'all' && filter !== 'cetus'
-							? 'Vaults are Cetus Earn / Haedal / Current Multiply — switch protocol filter to All or Cetus.'
-							: 'No supported vault positions found for this address (Earn LP, Haedal Liquidity, Haedal Lending Vault, Current Multiply).'
+							? 'Vaults are Cetus Earn / Haedal / Current — switch protocol filter to All or Cetus.'
+							: 'No supported vault positions found for this address (Earn LP, Haedal Liquidity, Haedal Lending Vault, Current Multiply, Current Earn).'
 					}
 				/>
 			) : view === 'open' ? (

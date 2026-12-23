@@ -46,6 +46,7 @@ const FLOW_SHARE = 0.002
 /**
  * Vault income between two snapshots: rewards (claimed + unclaimed, never negative) and, for leveraged
  * vaults, interest = collateral coins gained − debt coins gained, at the later snapshot's prices.
+ * Lending vaults add the interest on the deposit.
  * An interval where a balance jumps (rebalance, top-up, trigger) contributes rewards only.
  */
 export function vaultEarned(from: EarningsSample, to: EarningsSample): number | null {
@@ -71,6 +72,11 @@ export function vaultEarned(from: EarningsSample, to: EarningsSample): number | 
 				sum += dc * v.coll[1] - dd * v.debt[1]
 				any = true
 			}
+		}
+		// Interest only grows; less than before means the vault was emptied and opened again.
+		if (a.int && v.int && v.int[0] >= a.int[0]) {
+			sum += (v.int[0] - a.int[0]) * v.int[1]
+			any = true
 		}
 	}
 	return any ? sum : null

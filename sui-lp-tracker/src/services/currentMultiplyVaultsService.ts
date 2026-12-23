@@ -299,7 +299,8 @@ function claimCoinMeta(
 	return { symbol, decimals }
 }
 
-async function buildClaimedRewards(
+/** Claimed rewards of one obligation, each priced at its claim. Shared with the Earn vaults. */
+export async function buildClaimedRewards(
 	bag: ObligationClaims | undefined,
 	scan: 'complete' | 'partial' | 'unavailable',
 	rows: CurrentMarketRow[],

@@ -35,6 +35,7 @@ import { isCompensationCertificate, isEmptyLpPosition } from '@/utils/lpLifecycl
 import { clmmTickBand } from '@/utils/clmmTickBounds'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
+import { isCurrentEarnVaultPosition } from '@/utils/currentEarnVault'
 import {
 	isLpPositionHistoryEnriched,
 	lpProtocolUsesOnChainHistory,
@@ -459,6 +460,7 @@ export function computeCapitalAllocation(nw: NetWorthSnapshot | null): CapitalAl
 /** Vault rows are stored under `cetus`; the money sits with the vault's own provider. */
 export function allocationKey(p: OpenPosition): string {
 	if (isCurrentMultiplyVaultPosition(p)) return 'current-multiply'
+	if (isCurrentEarnVaultPosition(p)) return 'current-vault'
 	if (isCetusVaultPosition(p)) return p.cetusVault?.provider === 'Haedal' ? 'haedal-vault' : 'cetus-vault'
 	return p.protocol || 'unknown'
 }

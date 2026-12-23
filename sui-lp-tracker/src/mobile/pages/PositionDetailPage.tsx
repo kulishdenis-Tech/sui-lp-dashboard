@@ -9,6 +9,8 @@ import { PositionPoolChart } from '@/components/positions/PositionPoolChart'
 import { BluefinEventHistoryCards } from '@/components/positions/BluefinEventHistoryCards'
 import { CurrentMultiplyDetailSection } from '@/components/positions/CurrentMultiplyDetailSection'
 import { ManageActions } from '@/mobile/ui/ManageSheet'
+import { CurrentEarnDetailSection } from '@/components/positions/CurrentEarnDetailSection'
+import { isCurrentEarnVaultPosition } from '@/utils/currentEarnVault'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
 import { isHaedalLendingVaultPosition } from '@/utils/haedalLendingVault'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
@@ -91,11 +93,12 @@ export function PositionDetailPage() {
 		<BackButton label="LP" onClick={() => back()} />
 	)
 
-	if (isCurrentMultiplyVaultPosition(p)) {
+	if (isCurrentMultiplyVaultPosition(p) || isCurrentEarnVaultPosition(p)) {
+		const DetailSection = isCurrentEarnVaultPosition(p) ? CurrentEarnDetailSection : CurrentMultiplyDetailSection
 		return (
 			<main className="px-3 py-3">
 				{BackBtn}
-				<CurrentMultiplyDetailSection
+				<DetailSection
 					position={p}
 					onRefresh={d.walletAddress ? () => void d.loadAll(d.walletAddress!, { forceRefreshPrices: true }) : undefined}
 				/>

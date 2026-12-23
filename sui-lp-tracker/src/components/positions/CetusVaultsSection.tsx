@@ -2,7 +2,7 @@ import type { OpenPosition } from '@/types'
 import type { ReactNode } from 'react'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { formatDashboardTokenQty, formatUSD, isStablecoinSymbol } from '@/utils/formatting'
+import { formatDashboardTokenQty, formatUSD, formatUSDAdaptive, isStablecoinSymbol } from '@/utils/formatting'
 import { ProtocolIcon } from '@/components/ui/ProtocolIcon'
 import { TokenIconOkx } from '@/components/positions/TokenIconOkx'
 import { PositionRangeBar } from '@/components/positions/PositionRangeBar'
@@ -26,6 +26,7 @@ import {
 import { isLpPositionHistoryEnriched, isLpPositionEnrichmentPending, lpProtocolUsesOnChainHistory } from '@/utils/lpPositionHistoryUi'
 import { isHaedalLendingVaultPosition } from '@/utils/haedalLendingVault'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
+import { isCurrentEarnVaultPosition, positionIconKey, vaultAprPct } from '@/utils/currentEarnVault'
 import { positionValueUsd, totalLifetimeEarningsUsd } from '@/utils/positionDerivedMetrics'
 import { useAppStore } from '@/store/appStore'
 
@@ -108,13 +109,17 @@ function VaultPairCell({
 }) {
 	const lending = isHaedalLendingVaultPosition(p)
 	const multiply = isCurrentMultiplyVaultPosition(p)
+	const earn = isCurrentEarnVaultPosition(p)
+	const singleAsset = lending || earn
 	const providerLabel = multiply
 		? 'Current Multiply'
-		: p.cetusVault?.provider
-			? `${p.cetusVault.provider} Vault`
-			: 'Cetus Vault'
+		: earn
+			? 'Current Earn'
+			: p.cetusVault?.provider
+				? `${p.cetusVault.provider} Vault`
+				: 'Cetus Vault'
 	const feeLabel = p.cetusVault?.feeLabel ?? 'Earn'
-	const protocolIcon = multiply ? 'current' : 'cetus'
+	const protocolIcon = positionIconKey(p)
 	const daysLabel = (() => {
 		if (multiply) return '—'
 		if (lpProtocolUsesOnChainHistory(p.protocol)) {
@@ -134,7 +139,7 @@ function VaultPairCell({
 						chainIconUrl={p.tokenAIconUrl ?? undefined}
 					/>
 				</div>
-				{lending ? null : (
+				{singleAsset ? null : (
 				<div
 					className={
 						'absolute left-[1rem] top-0.5 z-[2] transition-[box-shadow] duration-150 ' +
@@ -152,12 +157,15 @@ function VaultPairCell({
 			<div className="min-w-0 flex-1">
 				<div className="flex min-w-0 items-center gap-1">
 					<span className="min-w-0 truncate text-sm font-semibold tracking-tight text-slate-100">
-						{lending ? p.tokenA : `${p.tokenA}/${p.tokenB}`}
+						{earn ? p.currentEarn!.name : lending ? p.tokenA : `${p.tokenA}/${p.tokenB}`}
 					</span>
 					<span className="inline-flex shrink-0 items-center gap-0.5">
-						<span className="rounded-md bg-slate-700/95 px-1.5 py-0.5 text-[10px] font-medium text-white/95">
-							{feeLabel}
-						</span>
+						{/* The Earn vault's own name already ends with "Vault". */}
+						{earn ? null : (
+							<span className="rounded-md bg-slate-700/95 px-1.5 py-0.5 text-[10px] font-medium text-white/95">
+								{feeLabel}
+							</span>
+						)}
 						{p.historyPartial ? (
 							<TooltipIconButton
 								tip="Event history truncated by page limit — totals may be incomplete."
@@ -185,18 +193,106 @@ function VaultPairCell({
 	)
 }
 
-function vaultAprDisplay(p: OpenPosition): number | null {
-	if (isCurrentMultiplyVaultPosition(p)) {
-		const apr = p.currentMultiply?.apr
-		if (apr?.coverage === 'complete' && apr.netAprPct != null) return apr.netAprPct
-		if (apr?.coverage === 'partial' && apr.partialAprPct != null) return apr.partialAprPct
-		return null
-	}
-	// Vault yield plus incentive rewards, the same sum as in the summary strip above the table.
-	const parts = [p.cetusVault?.vaultAprPct, p.cetusVault?.rewardAprPct].filter(
-		(x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 500,
+const EARN_COLUMNS: Array<{ label: string; tip: string; right: boolean }> = [
+	{ label: 'Vault', tip: 'Vault name and days since the deposit. Click row for details.', right: false },
+	{ label: 'Value', tip: 'Deposit with accrued interest plus claimable rewards, at spot.', right: true },
+	{ label: 'Deposited', tip: 'Deposits minus withdrawals since the position was opened, from chain events.', right: true },
+	{ label: 'Earned', tip: 'Interest accrued on the deposit. Claimed rewards are listed under it.', right: true },
+	{ label: 'APR', tip: 'Interest plus incentive rewards at current rates. Both are variable.', right: true },
+	{ label: 'Claimable', tip: 'Incentive rewards waiting on this deposit, at spot.', right: true },
+	{
+		label: 'Available now',
+		tip: 'What the whole vault holds idle: all depositors together can withdraw this much right now, the rest is lent out.',
+		right: true,
+	},
+]
+
+/** Current Earn: one coin, interest and rewards. No price range, no IL. */
+function CurrentEarnTable({ positions }: { positions: OpenPosition[] }) {
+	const navigate = useNavigate()
+	if (positions.length === 0) return null
+	const sub = 'mt-0.5 font-mono text-[11px] tabular-nums text-slate-400'
+	return (
+		<div className="mb-8">
+			<h3 className="mb-3 text-sm font-medium uppercase tracking-wider text-slate-500">
+				Current Earn ({positions.length})
+			</h3>
+			<div className="w-full min-w-0 overflow-x-auto">
+				<table className="w-full min-w-[720px] border-collapse text-left text-xs sm:text-sm">
+					<thead>
+						<tr className={appTableHeadRow}>
+							{EARN_COLUMNS.map((c, i) => (
+								<DataTableHeadCell
+									key={c.label}
+									thClassName={i === 0 ? appTablePoolStickyTh : appTableHeadCellDefault}
+									align={c.right ? 'right' : 'left'}
+									tip={c.tip}
+									tipAriaLabel={`About ${c.label}`}
+								>
+									<span className={appTableHeadLabel}>{c.label}</span>
+								</DataTableHeadCell>
+							))}
+						</tr>
+					</thead>
+					<tbody>
+						{positions.map((p) => {
+							const e = p.currentEarn!
+							const apr = vaultAprPct(p)
+							return (
+								<tr
+									key={p.id}
+									className="group cursor-pointer border-b border-slate-800/80"
+									onClick={() => navigate('/lp/position/' + encodeURIComponent(p.id))}
+								>
+									<td className={appTablePoolStickyTd}>
+										<VaultPairCell p={p} enrichmentPending={false} enriched={e.netDeposited != null} />
+									</td>
+									<td className={appTableTdRightMono}>
+										<div>{Number.isFinite(p.currentValueUSD) ? formatUSD(positionValueUsd(p)) : '—'}</div>
+										<div className={sub}>
+											{fmtQty(e.symbol, e.amount)} {e.symbol}
+										</div>
+									</td>
+									<td className={appTableTdRightMono}>
+										{e.netDeposited != null ? `${fmtQty(e.symbol, e.netDeposited)} ${e.symbol}` : <Dash />}
+									</td>
+									<td className={appTableTdRightMono}>
+										{e.earnedUsd != null ? (
+											<span className={e.earnedUsd > 0 ? 'text-app-profit' : 'text-slate-200'}>{formatUSD(e.earnedUsd)}</span>
+										) : (
+											<Dash />
+										)}
+										{e.claimedRewardsUsd != null && e.claimedRewardsUsd > 0 ? (
+											<div className={sub}>claimed {formatUSD(e.claimedRewardsUsd)}</div>
+										) : null}
+									</td>
+									<td className={appTableTdRightMono}>
+										<div className={apr != null && apr > 0 ? 'text-app-profit' : 'text-slate-500'}>
+											{apr != null ? `${apr.toFixed(1)}%` : '—'}
+										</div>
+										{e.baseAprPct != null ? (
+											<div className={sub}>
+												{e.baseAprPct.toFixed(1)}% + {e.rewardAprPct != null ? `${e.rewardAprPct.toFixed(1)}%` : '—'} rewards
+											</div>
+										) : null}
+									</td>
+									<td className={appTableTdRightMono}>
+										{e.claimableRewardsUsd == null ? '—' : formatUSD(e.claimableRewardsUsd)}
+										{(e.claimableRewards ?? []).map((r) => (
+											<div key={r.coinType} className={sub}>
+												{r.amount != null ? `${fmtQty(r.symbol, r.amount)} ${r.symbol}` : r.symbol}
+											</div>
+										))}
+									</td>
+									<td className={appTableTdRightMono}>{e.vaultAvailableUsd != null ? formatUSDAdaptive(e.vaultAvailableUsd) : '—'}</td>
+								</tr>
+							)
+						})}
+					</tbody>
+				</table>
+			</div>
+		</div>
 	)
-	return parts.length ? parts.reduce((a, b) => a + b, 0) : null
 }
 
 function MultiplyTable({ positions }: { positions: OpenPosition[] }) {
@@ -269,7 +365,7 @@ function MultiplyTable({ positions }: { positions: OpenPosition[] }) {
 							const mult = m?.multiplier
 							const ltv = m?.risk.currentLtv
 							const liq = m?.risk.liquidationLtv
-							const apr = vaultAprDisplay(p)
+							const apr = vaultAprPct(p)
 							const aprPartial = p.currentMultiply?.apr.coverage === 'partial' && apr != null
 							const rewards = m
 								? m.claimableRewardsUsd != null && Number.isFinite(m.claimableRewardsUsd)
@@ -480,7 +576,7 @@ function EarnVaultsTable({ positions }: { positions: OpenPosition[] }) {
 								lpProtocolUsesOnChainHistory(p.protocol) && enriched
 							const unclaimed =
 								Number.isFinite(p.unclaimedRewardUSD) ? p.unclaimedRewardUSD : 0
-							const aprPct = vaultAprDisplay(p)
+							const aprPct = vaultAprPct(p)
 							const earningsUsd = showMetrics
 								? totalLifetimeEarningsUsd(p)
 								: unclaimed
@@ -593,14 +689,16 @@ function EarnVaultsTable({ positions }: { positions: OpenPosition[] }) {
 }
 
 export function CetusVaultsSection({ positions, emptyHint, summary, multiplySummary }: Props) {
-	const { multiply, earn } = useMemo(() => {
+	const { multiply, currentEarn, earn } = useMemo(() => {
 		const m: OpenPosition[] = []
+		const c: OpenPosition[] = []
 		const e: OpenPosition[] = []
 		for (const p of positions) {
 			if (isCurrentMultiplyVaultPosition(p)) m.push(p)
+			else if (isCurrentEarnVaultPosition(p)) c.push(p)
 			else e.push(p)
 		}
-		return { multiply: m, earn: e }
+		return { multiply: m, currentEarn: c, earn: e }
 	}, [positions])
 
 	return (
@@ -610,7 +708,7 @@ export function CetusVaultsSection({ positions, emptyHint, summary, multiplySumm
 					<h2 className="mb-3 text-sm font-medium uppercase tracking-wider text-slate-500">Vaults</h2>
 					<p className="max-w-2xl text-sm leading-relaxed text-slate-500">
 						{emptyHint ??
-							'No supported vault positions found for this address (Earn LP, Haedal Liquidity, Haedal Lending Vault, Current Multiply).'}
+							'No supported vault positions found for this address (Earn LP, Haedal Liquidity, Haedal Lending Vault, Current Multiply, Current Earn).'}
 					</p>
 				</>
 			) : (
@@ -621,9 +719,10 @@ export function CetusVaultsSection({ positions, emptyHint, summary, multiplySumm
 							<MultiplyTable positions={multiply} />
 						</>
 					) : null}
-					{earn.length > 0 ? (
+					{earn.length > 0 || currentEarn.length > 0 ? (
 						<>
 							{summary}
+							<CurrentEarnTable positions={currentEarn} />
 							<EarnVaultsTable positions={earn} />
 						</>
 					) : null}

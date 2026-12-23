@@ -50,7 +50,8 @@ function sumRewardsByCoin(
 	return order.map((key) => map.get(key)!)
 }
 
-function Metric({
+/** Labelled figure of a vault page (Multiply and Earn). */
+export function Metric({
 	label,
 	tip,
 	value,

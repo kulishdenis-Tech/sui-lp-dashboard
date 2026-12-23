@@ -19,6 +19,8 @@ import {
 	PositionEarningsCard,
 } from '@/components/positions/PositionDetailCards'
 import { lpProtocolUsesOnChainHistory } from '@/utils/lpPositionHistoryUi'
+import { CurrentEarnDetailSection } from '@/components/positions/CurrentEarnDetailSection'
+import { isCurrentEarnVaultPosition } from '@/utils/currentEarnVault'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
 import { isHaedalLendingVaultPosition } from '@/utils/haedalLendingVault'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
@@ -130,7 +132,8 @@ export function PositionDetailPage() {
 	const daysLabel = Number.isFinite(position.daysOpen) ? `${daysOpenRounded(position.daysOpen)}d` : '—'
 	const lendingVault = isHaedalLendingVaultPosition(position)
 
-	if (isCurrentMultiplyVaultPosition(position)) {
+	if (isCurrentMultiplyVaultPosition(position) || isCurrentEarnVaultPosition(position)) {
+		const DetailSection = isCurrentEarnVaultPosition(position) ? CurrentEarnDetailSection : CurrentMultiplyDetailSection
 		return (
 			<main className="mx-auto max-w-6xl px-4 py-6">
 				<BackButton
@@ -140,7 +143,7 @@ export function PositionDetailPage() {
 						navigate('/home', { state: { lpView: 'vaults' } })
 					}}
 				/>
-				<CurrentMultiplyDetailSection
+				<DetailSection
 					position={position}
 					onRefresh={
 						walletAddress
