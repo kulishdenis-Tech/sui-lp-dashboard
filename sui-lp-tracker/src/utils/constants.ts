@@ -12,10 +12,12 @@ export const PROTOCOL_PACKAGES = {
 	 * (`…::pool::CollectRewardV2Event`).
 	 */
 	CETUS_CLMM_REWARD_V2: '0xdc67d6de3f00051c505da10d8f6fbab3b3ec21ec65f0dc22a2f36c13fc102110',
-	/** Cetus DLMM `dlmm_pool.package_id` from `@cetusprotocol/dlmm-sdk` 1.3.3 `dlmmMainnet`. */
+	/** Cetus DLMM `dlmm_pool.package_id` from `@cetusprotocol/dlmm-sdk` 1.3.5 `dlmmMainnet`. */
 	CETUS_DLMM: '0x5664f9d3fd82c84023870cfbda8ea84e14c8dd56ce557ad2116e0668581a682b',
 	/** Cetus DLMM `dlmm_pool.published_at` (upgrade pointer). */
-	CETUS_DLMM_PUBLISHED_AT: '0x6b989f9b05bd11a00f1c7779443d66802c5e71631f59e87be5d2a616991f151e',
+	CETUS_DLMM_PUBLISHED_AT: '0xd556a2571807fd67c1ad2aacd8f599db71da558edaef992caa64de96f5ce3cb5',
+	/** Previous DLMM upgrade (v10) — still in the wallet's past transactions. */
+	CETUS_DLMM_PUBLISHED_AT_V10: '0x6b989f9b05bd11a00f1c7779443d66802c5e71631f59e87be5d2a616991f151e',
 	/** Sync with [@mmt-finance/clmm-sdk](https://github.com/mmt-finance/clmm-sdk) MainnetConfig + [офіційні deployments](https://developers.mmt.finance/clmm-smart-contracts/deployments). */
 	MOMENTUM_CLMM: '0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1',
 	/** Для повного шляху MoveEvent (`published_at::liquidity::…`); не плутати з packageId. */

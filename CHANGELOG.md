@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.4
+
+- Cetus upgraded its contracts (CLMM v16 / integrate v18, DLMM v11); calls through the old versions abort. Unclaimed fees and rewards of every Cetus position could not be read, and Collect / Withdraw / Close were built for the old contract. Addresses and SDKs updated (`sui-clmm-sdk` 1.4.12, `dlmm-sdk` 1.3.5, `common-sdk` 1.4.5), checked against the on-chain upgrade history.
+- The fee reader now follows the next Cetus upgrade by itself: on a version abort it looks up the newest version of the same package on-chain and retries. The signing allowlist stays pinned on purpose; a version abort there now says the dashboard needs an update.
+- When fees can't be read, Value is the position's liquidity (it was $0.00 on desktop and "—" on mobile) and Unclaimed is "—", not $0.
+
 ## 2.15.3
 
 - Fix: the page froze while connecting when the browser remembered the "OKX App (mobile)" wallet but the OKX session had expired. The silent auto-connect announced a wallet "change" even with no account, dapp-kit retried at once, and the loop never ended (seen on the phone app and on the ts.net address). The adapter now announces a change only when the account really changes.

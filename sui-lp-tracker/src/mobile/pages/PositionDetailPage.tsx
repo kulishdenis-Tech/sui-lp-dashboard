@@ -14,7 +14,7 @@ import { isHaedalLendingVaultPosition } from '@/utils/haedalLendingVault'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
 import { lpProtocolUsesOnChainHistory } from '@/utils/lpPositionHistoryUi'
 import { formatUSDAdaptive } from '@/utils/formatting'
-import { totalLifetimeEarningsUsd, claimedEarningsUsd } from '@/utils/positionDerivedMetrics'
+import { totalLifetimeEarningsUsd, claimedEarningsUsd, unclaimedIncomeUsdOrNull } from '@/utils/positionDerivedMetrics'
 
 const card = 'rounded-2xl border border-slate-800 bg-slate-900/60'
 
@@ -108,6 +108,7 @@ export function PositionDetailPage() {
 	const closed = d.detailFromClosed || d.settledEmpty
 	const vp = d.valueCardPosition ?? p
 	const unclaimed = (p.unclaimedFeeUSD || 0) + (p.unclaimedRewardUSD || 0)
+	const unclaimedKnown = unclaimedIncomeUsdOrNull(p) != null
 	const claimed = claimedEarningsUsd(p)
 	const totalEarn = totalLifetimeEarningsUsd(p)
 	const apr = vault ? d.vaultAprPct : d.earnAprPct
@@ -160,7 +161,7 @@ export function PositionDetailPage() {
 
 			<div className="grid grid-cols-2 gap-2">
 				<Tile label="Value" value={usd(d.totalMarkValueUsd)} />
-				<Tile label="Unclaimed" value={usd(unclaimed)} cls={unclaimed > 0 ? 'text-emerald-300' : 'text-slate-300'} />
+				<Tile label="Unclaimed" value={unclaimedKnown || unclaimed > 0 ? formatUSDAdaptive(unclaimed) : '—'} cls={unclaimed > 0 ? 'text-emerald-300' : 'text-slate-300'} />
 				<Tile
 					label={showPnl ? `PnL ${p.pnlUSD >= 0 ? '+' : ''}${formatUSDAdaptive(p.pnlUSD)}` : 'PnL'}
 					value={showPnl ? pct(p.pnlPct, 1) : '—'}
