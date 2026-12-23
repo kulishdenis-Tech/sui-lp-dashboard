@@ -21,6 +21,7 @@ const DESKTOP: RouteEntry[] = [
 	{ path: '/lp/markets', modules: ['/src/pages/autopilot/MarketsRoutePage.tsx'] },
 	{ path: '/activity', modules: ['/src/pages/activity/ActivityPage.tsx'] },
 ]
+const PLACE = '<!--route-preload-->'
 const DESKTOP_SHELL = '/src/components/layout/AppLayout.tsx'
 const MOBILE_SHELL = '/src/mobile/MobileApp.tsx'
 
@@ -54,7 +55,7 @@ export function routePreloadPlugin(): Plugin {
 		apply: 'build',
 		transformIndexHtml: {
 			order: 'post',
-			handler(_html, ctx) {
+			handler(html, ctx) {
 				const bundle = ctx.bundle as Record<string, ChunkLike> | undefined
 				if (!bundle) return
 				const chunks = Object.values(bundle).filter((c) => c.type === 'chunk')
@@ -85,7 +86,9 @@ if(!l)t.d.forEach(function(r){if(r[0]==='/'?p==='/':p.indexOf(r[0])===0)l=r[1]})
 (l||[]).forEach(function(i){var e=document.createElement('link'),s=/\\.css$/.test(f[i]);
 e.rel=s?'preload':'modulepreload';if(s)e.as='style';e.crossOrigin='';e.href='/'+f[i];document.head.appendChild(e)})
 }catch(_){}})(${JSON.stringify(names)},${JSON.stringify(table)})`
-				return [{ tag: 'script', children: code, injectTo: 'head' }]
+				// Before the stylesheet: an inline script after it would wait until the CSS has loaded.
+				if (!html.includes(PLACE)) throw new Error(`route-preload: index.html has no ${PLACE}`)
+				return html.replace(PLACE, () => `<script>${code}</script>`)
 			},
 		},
 	}
