@@ -1295,7 +1295,8 @@ async function applyServerClosed(address: string, isStale: () => boolean): Promi
 	if (!server || server.positions.length === 0) return false
 	const rows = serverHistoryToClosedPositions(server.positions)
 	const events = serverHistoryToEventsMap(server.positions)
-	const known = new Set(rows.map((p) => p.id.toLowerCase()))
+	// Every row the server has an answer for, also the ones it does not list (a strategy vault's position).
+	const known = new Set(server.positions.map((p) => p.positionId.toLowerCase()))
 	// Closed minutes ago in this browser and not in the server's list yet.
 	const cur = _closedPositionsAddress === address ? useAppStore.getState().closedPositions : []
 	const localOnly = cur.filter((p) => !known.has(p.id.toLowerCase()))
