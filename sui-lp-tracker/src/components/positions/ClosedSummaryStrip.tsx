@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { SummaryMetricCard } from '@/components/ui/SummaryMetricCard'
 import type { ClosedPosition } from '@/types'
 import { formatUSD } from '@/utils/formatting'
+import { unknownPnlNote } from '@/components/positions/closedPositionsTableSort'
 
 // ─── Tooltips ────────────────────────────────────────────────────────────────
 
@@ -91,6 +92,8 @@ export function ClosedSummaryStrip({ positions, protocolFilter }: Props) {
 
 		return {
 			count: list.length,
+			note: unknownPnlNote(list),
+			validPnlCount,
 			totalPnl,
 			totalEarned,
 			totalDeposited,
@@ -104,6 +107,8 @@ export function ClosedSummaryStrip({ positions, protocolFilter }: Props) {
 	if (!stats || stats.count === 0) return null
 
 	const {
+		note,
+		validPnlCount,
 		totalPnl,
 		totalEarned,
 		totalDeposited,
@@ -116,47 +121,50 @@ export function ClosedSummaryStrip({ positions, protocolFilter }: Props) {
 	const avgDaysStr = Number.isFinite(avgDays) ? `${Math.round(avgDays)}d` : '—'
 
 	return (
-		<div className="mb-4 grid items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-			<SummaryMetricCard
-				label="Total PnL"
-				value={formatUSD(totalPnl)}
-				valueClassName={pnlTone(totalPnl)}
-				tip={TOTAL_PNL_TOOLTIP}
-			/>
-			<SummaryMetricCard
-				label="Total Earned"
-				value={formatUSD(totalEarned)}
-				tip={TOTAL_EARNED_TOOLTIP}
-			/>
-			<SummaryMetricCard
-				label="Total Deposited"
-				value={hasDepositData ? formatUSD(totalDeposited) : '—'}
-				valueClassName="text-slate-100"
-				tip={TOTAL_DEPOSITED_TOOLTIP}
-			/>
-			<SummaryMetricCard
-				label="Avg ROI"
-				value={hasDepositData ? fmtPct(avgRoiPct) : '—'}
-				valueClassName={hasDepositData ? pnlTone(avgRoiPct) : 'text-app-fg-muted'}
-				tip={AVG_ROI_TOOLTIP}
-			/>
-			<SummaryMetricCard
-				label="Win Rate"
-				value={fmtPct(winRatePct, 0)}
-				valueClassName={
-					Number.isFinite(winRatePct)
-						? winRatePct >= 50
-							? 'text-app-profit'
-							: 'text-app-loss'
-						: 'text-slate-100'
-				}
-				tip={WIN_RATE_TOOLTIP}
-			/>
-			<SummaryMetricCard
-				label="Avg Duration"
-				value={avgDaysStr}
-				tip={AVG_DURATION_TOOLTIP}
-			/>
+		<div className="mb-4 space-y-2">
+			<div className="grid items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+				<SummaryMetricCard
+					label="Total PnL"
+					value={validPnlCount > 0 ? formatUSD(totalPnl) : '—'}
+					valueClassName={pnlTone(totalPnl)}
+					tip={TOTAL_PNL_TOOLTIP}
+				/>
+				<SummaryMetricCard
+					label="Total Earned"
+					value={formatUSD(totalEarned)}
+					tip={TOTAL_EARNED_TOOLTIP}
+				/>
+				<SummaryMetricCard
+					label="Total Deposited"
+					value={hasDepositData ? formatUSD(totalDeposited) : '—'}
+					valueClassName="text-slate-100"
+					tip={TOTAL_DEPOSITED_TOOLTIP}
+				/>
+				<SummaryMetricCard
+					label="Avg ROI"
+					value={hasDepositData ? fmtPct(avgRoiPct) : '—'}
+					valueClassName={hasDepositData ? pnlTone(avgRoiPct) : 'text-app-fg-muted'}
+					tip={AVG_ROI_TOOLTIP}
+				/>
+				<SummaryMetricCard
+					label="Win Rate"
+					value={fmtPct(winRatePct, 0)}
+					valueClassName={
+						Number.isFinite(winRatePct)
+							? winRatePct >= 50
+								? 'text-app-profit'
+								: 'text-app-loss'
+							: 'text-slate-100'
+					}
+					tip={WIN_RATE_TOOLTIP}
+				/>
+				<SummaryMetricCard
+					label="Avg Duration"
+					value={avgDaysStr}
+					tip={AVG_DURATION_TOOLTIP}
+				/>
+			</div>
+			{note ? <p className="text-xs text-slate-500">{note}</p> : null}
 		</div>
 	)
 }

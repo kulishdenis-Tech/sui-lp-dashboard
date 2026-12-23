@@ -214,7 +214,7 @@ function RewardsDetailRows({
 						const unclQty = ur != null && Number.isFinite(ur.qty) ? ur.qty : 0
 						const unclUsd = ur != null && Number.isFinite(ur.usd) ? ur.usd : 0
 						const claimedQty = cl != null && Number.isFinite(cl.qty) ? cl.qty : 0
-						const claimedUsd = cl != null && Number.isFinite(cl.usd) ? cl.usd : 0
+						const claimedUsd = cl != null ? cl.usd : 0
 						const ic = tokenIconPropsForDetailSymbol(sym, position)
 						return (
 							<tr key={sym} className="border-0 bg-transparent">
@@ -300,7 +300,7 @@ function VaultBonusDetailRows({
 						const unclUsd =
 							pending != null && Number.isFinite(pending.amountUSD) ? pending.amountUSD : 0
 						const claimedQty = cl != null && Number.isFinite(cl.qty) ? cl.qty : 0
-						const claimedUsd = cl != null && Number.isFinite(cl.usd) ? cl.usd : 0
+						const claimedUsd = cl != null ? cl.usd : 0
 						const coinType = pending?.coinType ?? null
 						return (
 							<tr key={sym} className="border-0 bg-transparent">
@@ -1045,11 +1045,13 @@ export function PositionPerformanceCard({
 	showMetrics,
 	vsHodlRoiPct,
 	ilPctVsHodl,
+	closedDetail = false,
 }: {
 	position: OpenPosition
 	showMetrics: boolean
 	vsHodlRoiPct: number | null
 	ilPctVsHodl: number | null
+	closedDetail?: boolean
 }) {
 	return (
 		<AppCard className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -1141,7 +1143,9 @@ export function PositionPerformanceCard({
 						</p>
 						<p className="mt-2 text-sm text-app-fg-muted">
 							{lpProtocolUsesOnChainHistory(position.protocol)
-								? 'Metrics load from your wallet transactions (FromAddress). Wait for sync, or deposits may have been sent from another address / route.'
+								? closedDetail
+									? 'The deposit or the withdrawal of this position is not on record or has no price for its date, so its PnL cannot be calculated.'
+									: 'Metrics load from your wallet transactions. Wait for the sync; a deposit sent from another address does not show here.'
 								: 'On-chain LP history for this protocol is not wired in the dashboard yet.'}
 						</p>
 					</>
@@ -1366,11 +1370,7 @@ export function PositionEarningsCard({
 														)}
 													</div>
 													<div className="text-[10px] text-app-fg-muted">
-														{formatUSD(
-															Number.isFinite(claimedFeeRewardAgg!.feeUsdA)
-																? claimedFeeRewardAgg!.feeUsdA
-																: 0,
-														)}
+														{formatUSD(claimedFeeRewardAgg!.feeUsdA)}
 													</div>
 												</td>
 											</tr>
@@ -1410,11 +1410,7 @@ export function PositionEarningsCard({
 														)}
 													</div>
 													<div className="text-[10px] text-app-fg-muted">
-														{formatUSD(
-															Number.isFinite(claimedFeeRewardAgg!.feeUsdB)
-																? claimedFeeRewardAgg!.feeUsdB
-																: 0,
-														)}
+														{formatUSD(claimedFeeRewardAgg!.feeUsdB)}
 													</div>
 												</td>
 											</tr>

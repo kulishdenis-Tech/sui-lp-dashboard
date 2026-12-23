@@ -3,7 +3,6 @@
  * Package + module + struct must match a verified schema.
  * affectedAddress on the transaction is not attribution for every event.
  */
-import { normalizeSuiAddress } from '@mysten/sui/utils'
 import { PROTOCOL_PACKAGES } from '@/utils/constants'
 import {
 	HAEDAL_VAULTS_V2_PACKAGE,
@@ -12,6 +11,8 @@ import {
 } from '@/utils/haedalVault'
 import { HAEDAL_LENDING_VAULT_PACKAGE } from '@/utils/haedalLendingVault'
 import { NATIVE_SUI_COIN_TYPE, normalizeCoinTypeForMatch } from '@/utils/suiCoinType'
+import { addr, amt, coinName, eventActor, intString, objectIdsFrom, parseType, type Parsed, type TypeRef } from '@/services/activity/activityParse'
+import { isSideEvent, parseAlphaLend, parseBluefin, parseMultiply, parseNavi, swapByFlows, typeBluefinPairs, walletFlows } from '@/services/activity/activityProtocols'
 import {
 	ACTIVITY_NETWORK,
 	type ActionAmount,
@@ -27,22 +28,6 @@ import {
 /** Official Current lending package. https://current-finance.gitbook.io/buildkit */
 export const CURRENT_PROTOCOL_PACKAGE =
 	'0xfe1d8929d13b00aaecd7642dec1c6d41cab82882a1b139efa46bf61dfd6380bf'
-
-function addr(id: string | null | undefined): string | null {
-	if (!id) return null
-	try {
-		return normalizeSuiAddress(id)
-	} catch {
-		return null
-	}
-}
-
-function intString(v: unknown): string | null {
-	if (typeof v === 'bigint') return v.toString()
-	if (typeof v === 'number' && Number.isSafeInteger(v)) return String(v)
-	if (typeof v === 'string' && /^-?\d+$/.test(v.trim())) return v.trim()
-	return null
-}
 
 function packageSet(ids: string[]): Set<string> {
 	const out = new Set<string>()
@@ -89,93 +74,8 @@ remember(
 remember(['0x3'], 'Sui staking')
 remember([CURRENT_PROTOCOL_PACKAGE], 'Current')
 
-type TypeRef = { pkg: string | null; module: string; struct: string; typeArgs: string[] }
-
-function splitTypeArgs(raw: string): string[] {
-	const args: string[] = []
-	let depth = 0
-	let start = 0
-	for (let i = 0; i < raw.length; i++) {
-		const ch = raw[i]
-		if (ch === '<') depth++
-		else if (ch === '>') depth--
-		else if (ch === ',' && depth === 0) {
-			args.push(raw.slice(start, i).trim())
-			start = i + 1
-		}
-	}
-	const tail = raw.slice(start).trim()
-	if (tail) args.push(tail)
-	return args
-}
-
-function parseType(type: string): TypeRef {
-	const lt = type.indexOf('<')
-	const bare = lt >= 0 ? type.slice(0, lt) : type
-	const args = lt >= 0 ? splitTypeArgs(type.slice(lt + 1, type.lastIndexOf('>'))) : []
-	const parts = bare.split('::')
-	return {
-		pkg: addr(parts[0] ?? null),
-		module: parts.length >= 2 ? (parts[parts.length - 2] ?? '') : '',
-		struct: parts[parts.length - 1] ?? '',
-		typeArgs: args.map((a) => normalizeCoinTypeForMatch(a)),
-	}
-}
-
-function coinName(v: unknown): string {
-	if (typeof v === 'string' && v.includes('::')) return normalizeCoinTypeForMatch(v)
-	if (v && typeof v === 'object' && 'name' in v && typeof (v as { name?: unknown }).name === 'string') {
-		const name = (v as { name: string }).name
-		if (name.includes('::')) return normalizeCoinTypeForMatch(name.startsWith('0x') ? name : `0x${name}`)
-	}
-	return ''
-}
-
-function amt(
-	coinType: string,
-	amountRaw: string | null,
-	role: string,
-	unit: AmountUnit,
-	flow: ActionAmount['flow'] = 'unknown',
-): ActionAmount {
-	return { coinType, amountRaw, role, unit, flow }
-}
-
 function legId(digest: string, kind: ActivityKind, seq: string): string {
 	return `${ACTIVITY_NETWORK}:${digest}:${kind}:${seq}`
-}
-
-function objectIdsFrom(event: RawActivityEvent): string[] {
-	const ids = new Set<string>()
-	if (event.json && typeof event.json === 'object') {
-		for (const key of ['position', 'position_id', 'vault_id', 'pool_id', 'obligation', 'obligation_admin_cap', 'nft_address', 'object_id']) {
-			const v = (event.json as Record<string, unknown>)[key]
-			if (typeof v === 'string' && v.startsWith('0x')) ids.add(v)
-		}
-	}
-	return [...ids]
-}
-
-const ACTOR_KEYS = ['minter', 'borrower', 'redeemer', 'repayer', 'who', 'sender', 'owner', 'recipient'] as const
-
-function eventActor(json: unknown): string | null {
-	if (!json || typeof json !== 'object') return null
-	const o = json as Record<string, unknown>
-	for (const key of ACTOR_KEYS) {
-		const v = o[key]
-		if (typeof v === 'string' && v.startsWith('0x')) return addr(v)
-	}
-	return null
-}
-
-type Parsed = {
-	kind: ActivityKind
-	protocol: string | null
-	amounts: ActionAmount[]
-	partial: boolean
-	reasons: string[]
-	objectIds: string[]
-	actor: string | null
 }
 
 function pairAmount(
@@ -413,6 +313,9 @@ function parseVerified(event: RawActivityEvent, txEvents: RawActivityEvent[]): P
 		const current = parseCurrent(t, json, actor)
 		if (current) return current
 	}
+	if (json) {
+		return parseBluefin(t, json, event) ?? parseNavi(t, json, event, txEvents) ?? parseAlphaLend(t, json) ?? parseMultiply(t, json, txEvents)
+	}
 	return null
 }
 
@@ -422,7 +325,7 @@ function parseCurrent(t: TypeRef, json: Record<string, unknown>, actor: string |
 			kind: 'contract_interaction',
 			protocol: 'Current',
 			amounts: [],
-			partial: true,
+			partial: false,
 			reasons: ['obligation created is not a multiply open'],
 			objectIds: [json.obligation, json.obligation_admin_cap].filter((v): v is string => typeof v === 'string'),
 			actor: addr(typeof json.sender === 'string' ? json.sender : null) ?? actor,
@@ -694,9 +597,27 @@ export function classifyActivities(input: {
 			ignoredForeign = true
 			continue
 		}
-		if (parsed.partial) reasons.push(...parsed.reasons)
 		pushParsed(activities, tx.digest, event, parsed)
 	}
+	const flows = walletFlows(walletChanges, feePaidByWallet, netFeeRaw)
+	typeBluefinPairs(activities, flows)
+	if (signed && activities.length === 0) {
+		const swap = swapByFlows(tx.events, flows)
+		if (swap) {
+			activities.push({
+				id: legId(tx.digest, 'swap', 'flow'),
+				kind: 'swap',
+				protocol: null,
+				eventSeq: null,
+				actionAmounts: swap,
+				objectIds: [],
+				counterparty: null,
+				completeness: 'complete',
+				reasons: ['route is not a verified package; amounts are the wallet balance change'],
+			})
+		}
+	}
+	for (const leg of activities) if (leg.completeness === 'partial') reasons.push(...leg.reasons)
 	if (ignoredForeign) reasons.push('other participants events were not attributed to this address')
 
 	if (!signed && activities.length === 0) {
@@ -715,6 +636,7 @@ export function classifyActivities(input: {
 				const paired = tx.events.some((other) => parseType(other.type).struct === 'MintEvent' && parseType(other.type).pkg === type.pkg)
 				if (paired) return false
 			}
+			if (isSideEvent(type, activities)) return false
 			return signed
 		}
 		return false

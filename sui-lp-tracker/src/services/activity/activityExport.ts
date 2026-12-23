@@ -31,7 +31,7 @@ function coinMeta(coinType: string): { symbol: string; decimals: number | null }
 }
 
 export type HistoricalPriceNote =
-	| { usd: string; source: 'pyth'; timeUtc: string }
+	| { usd: string; source: 'defillama'; timeUtc: string }
 	| { unavailable: true }
 
 /** Missing or non-finite price stays unavailable. Never substituted with 0 or 1. */
@@ -40,7 +40,8 @@ export function historicalPriceNote(
 	timeUtc: string,
 ): HistoricalPriceNote {
 	if (usd == null || !Number.isFinite(usd)) return { unavailable: true }
-	return { usd: String(usd), source: 'pyth', timeUtc }
+	// Six significant digits: the quote is a double and prints as 0.8187998439999999 otherwise.
+	return { usd: usd.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 6 }), source: 'defillama', timeUtc }
 }
 
 export function humanRaw(amountRaw: string | null, decimals: number | null): string {

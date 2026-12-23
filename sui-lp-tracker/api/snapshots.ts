@@ -97,11 +97,13 @@ async function handleGet(req: VercelReq, res: VercelRes): Promise<void> {
 	// Dashboard format: packed rows, bad points removed, old days thinned out.
 	// `since` (ms) returns only newer points for a client that already holds the series.
 	if (q(req.query.format) === 'packed') {
+		// Bad points are judged against their neighbours, so the whole series is cleaned before `since` cuts it.
 		const since = Number(q(req.query.since))
+		const clean = sanitizePortfolioSnapshots(series)
 		const rows =
 			Number.isFinite(since) && since > 0
-				? series.filter((s) => s.ts >= since)
-				: thinSnapshots(sanitizePortfolioSnapshots(series), now)
+				? clean.filter((s) => s.ts >= since)
+				: thinSnapshots(clean, now)
 		res.setHeader('Cache-Control', 'no-store')
 		res.status(200).json(packSnapshots(wallet, rows))
 		return

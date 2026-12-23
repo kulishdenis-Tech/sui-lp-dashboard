@@ -14,7 +14,7 @@ export function chartFitKey(ctx: ChartFitContext): string {
 }
 
 /**
- * Whether to re-apply fitContent / setVisibleRange.
+ * Whether to fit the period again.
  * - force (Reset View / address change) → always
  * - fit key changed (range / address / empty↔data) → yes
  * - same key (incl. new points, mode toggle, resize) → no

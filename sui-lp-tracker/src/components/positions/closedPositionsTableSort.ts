@@ -10,6 +10,13 @@ export type ClosedPositionsSortKey =
 	| 'ixRewards'
 	| 'ixGas'
 
+/** Under the totals: which rows they leave out. Null when every PnL is known. */
+export function unknownPnlNote(list: readonly ClosedPosition[]): string | null {
+	const unknown = list.filter((c) => !Number.isFinite(c.pnlUSD)).length
+	if (unknown === 0) return null
+	return `PnL covers ${list.length - unknown} of ${list.length} positions. ${unknown} ${unknown === 1 ? 'has' : 'have'} no complete price history and show “—”.`
+}
+
 export type ClosedPositionsSortState = null | { key: ClosedPositionsSortKey; dir: 'asc' | 'desc' }
 
 /** NaN означає «немає метрики» — завжди в кінці. */
@@ -36,15 +43,6 @@ export function sortMetricClosed(key: ClosedPositionsSortKey, c: ClosedPosition)
 	}
 }
 
-function compareNumericWithNaNsLast(va: number, vb: number): number {
-	const na = Number.isNaN(va)
-	const nb = Number.isNaN(vb)
-	if (na && nb) return 0
-	if (na) return 1
-	if (nb) return -1
-	return va - vb
-}
-
 export function sortClosedPositionsSlice(
 	list: ClosedPosition[],
 	state: ClosedPositionsSortState,
@@ -55,8 +53,9 @@ export function sortClosedPositionsSlice(
 	out.sort((a, b) => {
 		const va = sortMetricClosed(key, a)
 		const vb = sortMetricClosed(key, b)
-		const cmp = compareNumericWithNaNsLast(va, vb)
-		return dir === 'desc' ? -cmp : cmp
+		// Unknown stays last in both directions.
+		if (Number.isNaN(va) || Number.isNaN(vb)) return Number(Number.isNaN(va)) - Number(Number.isNaN(vb))
+		return dir === 'desc' ? vb - va : va - vb
 	})
 	return out
 }

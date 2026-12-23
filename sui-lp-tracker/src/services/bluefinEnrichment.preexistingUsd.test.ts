@@ -108,6 +108,19 @@ describe('enrichBluefinOpenPositionWithEvents preexisting USD', () => {
 		expect(getUsd).not.toHaveBeenCalled()
 	})
 
+	it('closed: an unpriced deposit or withdrawal is unknown, not a $0 row or a fake profit', async () => {
+		const add = ev({ id: 'a::0', valueUsdA: 40, valueUsdB: 20, totalValueUSD: 60 })
+		const remove = ev({ id: 'r::0', type: 'remove_liquidity', timestamp: 1_700_100_000, valueUsdA: 30, valueUsdB: 25, totalValueUSD: 55 })
+		const bare = { valueUsdA: null, valueUsdB: null, totalValueUSD: null }
+		const run = async (events: PositionEvent[]) =>
+			(await enrichBluefinOpenPositionWithEvents(basePos(), events, false, { lifecycle: 'closed', closeTimestampSec: 1_700_100_000 })).merged
+		expect(await run([add, remove])).toMatchObject({ depositedUSD: 60, pnlUSD: -5 })
+		expect(await run([{ ...add, ...bare }, { ...remove, ...bare }])).toMatchObject({ depositedUSD: NaN, pnlUSD: NaN, pnlPct: NaN })
+		expect(await run([{ ...add, ...bare }, remove])).toMatchObject({ depositedUSD: NaN, pnlUSD: NaN })
+		expect(await run([remove])).toMatchObject({ depositedUSD: NaN, pnlUSD: NaN })
+		expect(await run([add, { ...remove, ...bare }])).toMatchObject({ depositedUSD: 60, pnlUSD: NaN })
+	})
+
 	it('hist-quotes the missing leg instead of keeping one-legged total', async () => {
 		getUsd.mockImplementation(async (symbol: string) => {
 			if (symbol === 'SUI') {

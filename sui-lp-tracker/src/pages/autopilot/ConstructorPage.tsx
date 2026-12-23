@@ -832,6 +832,12 @@ export function ConstructorPage({
 	const selectedFreshKey = poolId ? makePoolFreshKey('mainnet', protocol, poolId) : null
 	const poolIsFresh = poolFreshEnough(poolFresh, selectedFreshKey, Date.now(), SELECTED_POOL_STALE_MS)
 	const fieldIssue = issues[0] ? humanStrategyMessage(issues[0].message, slot) : null
+	const missingParams = [
+		budget > 0 ? null : 'investment',
+		layout !== 'cascade' || Math.floor(lpCount) > 0 ? null : 'LP count',
+		lower > 0 && upper > 0 ? null : 'price range',
+		hard > 0 ? null : slot === 'BUY' ? 'max buy price' : 'min sell price',
+	].filter((x) => x != null)
 	const previewBlockReason = !pool
 		? 'Select a pool'
 		: poolFresh.status === 'loading'
@@ -843,7 +849,7 @@ export function ConstructorPage({
 					: fieldIssue
 						? 'Check price range'
 						: cascade == null
-							? 'Set investment, LP count, overlap and price range'
+							? `Set ${missingParams.length ? missingParams.join(', ') : 'price range'}`
 							: !budgetExecutable
 							? 'Fix budgets before preview'
 							: walletEnough === false
@@ -1584,7 +1590,7 @@ export function ConstructorPage({
 					) : (
 						<p className="mode">
 							Chart appears after LP parameters are set.
-							{previewBlockReason ? ` Now: ${previewBlockReason.toLowerCase()}.` : ''}
+							{previewBlockReason ? ` Now: ${previewBlockReason[0]!.toLowerCase()}${previewBlockReason.slice(1)}.` : ''}
 						</p>
 					)}
 				</section>

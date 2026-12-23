@@ -9,8 +9,9 @@
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 import { NATIVE_SUI_COIN_TYPE, normalizeCoinTypeForMatch } from '@/utils/suiCoinType'
 import { classifyActivities } from '@/services/activity/activityClassify'
+import { primaryKindOf } from '@/services/activity/activityProtocols'
 
-export const ACTIVITY_PARSER_VERSION = 5
+export const ACTIVITY_PARSER_VERSION = 6
 export const ACTIVITY_NETWORK = 'mainnet' as const
 
 export type ActivityKind =
@@ -283,7 +284,7 @@ export function interpretActivity(tx: RawActivityTx, wallet: string): ActivityTr
 		objectsTruncated: !!tx.objectsTruncated,
 		walletChanges,
 		activities,
-		primaryKind: activities[0]?.kind ?? 'contract_interaction',
+		primaryKind: primaryKindOf(activities),
 		completeness,
 		reasons: [...new Set(reasons.filter(Boolean))],
 		parserVersion: ACTIVITY_PARSER_VERSION,

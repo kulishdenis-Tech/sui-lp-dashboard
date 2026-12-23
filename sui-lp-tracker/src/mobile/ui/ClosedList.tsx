@@ -6,6 +6,7 @@ import { closedFeeBadge } from '@/components/positions/closedFeeBadge'
 import { formatUSDAdaptive } from '@/utils/formatting'
 import {
 	sortClosedPositionsSlice,
+	unknownPnlNote,
 	type ClosedPositionsSortKey,
 	type ClosedPositionsSortState,
 } from '@/components/positions/closedPositionsTableSort'
@@ -36,6 +37,8 @@ export function ClosedList({ allClosed, protocolFilter }: { allClosed: ClosedPos
 	)
 	const rows = useMemo(() => sortClosedPositionsSlice(base, sort), [base, sort])
 	const totalPnl = base.reduce((s, c) => s + (Number.isFinite(c.pnlUSD) ? c.pnlUSD : 0), 0)
+	const note = unknownPnlNote(base)
+	const known = base.some((c) => Number.isFinite(c.pnlUSD))
 	const totalEarned = base.reduce((s, c) => s + (Number.isFinite(c.totalFeesCollectedUSD) ? c.totalFeesCollectedUSD : 0), 0)
 
 	if (base.length === 0) return <p className="px-1 text-sm text-slate-500">No closed positions.</p>
@@ -48,7 +51,7 @@ export function ClosedList({ allClosed, protocolFilter }: { allClosed: ClosedPos
 			<div className="grid grid-cols-3 gap-2">
 				{[
 					['Closed', String(base.length), 'text-slate-100'],
-					['PnL', formatUSDAdaptive(totalPnl), tone(totalPnl)],
+					['PnL', known ? formatUSDAdaptive(totalPnl) : '—', tone(totalPnl)],
 					['Earned', formatUSDAdaptive(totalEarned), 'text-emerald-300'],
 				].map(([k, v, cls]) => (
 					<div key={k} className={`${card} px-3 py-2`}>
@@ -57,6 +60,7 @@ export function ClosedList({ allClosed, protocolFilter }: { allClosed: ClosedPos
 					</div>
 				))}
 			</div>
+			{note ? <p className="px-1 text-xs text-slate-500">{note}</p> : null}
 			<div className="flex gap-1.5">
 				{SORTS.map((s) => {
 					const on = sort?.key === s.key
@@ -102,7 +106,7 @@ export function ClosedList({ allClosed, protocolFilter }: { allClosed: ClosedPos
 							{dateLabel(c.closedAt)} · {Number.isFinite(c.daysOpen) ? `${Math.round(c.daysOpen)}d` : '—'}
 						</span>
 						<span className="text-right text-xs tabular-nums text-slate-400">
-							{Number.isFinite(c.pnlPct) ? `${c.pnlPct >= 0 ? '+' : ''}${c.pnlPct.toFixed(1)}%` : ''} · earned{' '}
+							{Number.isFinite(c.pnlPct) ? `${c.pnlPct >= 0 ? '+' : ''}${c.pnlPct.toFixed(1)}% · ` : ''}earned{' '}
 							{formatUSDAdaptive(c.totalFeesCollectedUSD)}
 						</span>
 					</button>

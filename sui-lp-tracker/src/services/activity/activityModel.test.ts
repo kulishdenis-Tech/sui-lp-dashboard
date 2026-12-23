@@ -338,7 +338,7 @@ describe('activity ledger', () => {
 		expect(historicalPriceNote(Number.NaN, '2024-01-01T00:00:00.000Z')).toEqual({ unavailable: true })
 		expect(historicalPriceNote(1.25, '2024-01-01T00:00:00.000Z')).toEqual({
 			usd: '1.25',
-			source: 'pyth',
+			source: 'defillama',
 			timeUtc: '2024-01-01T00:00:00.000Z',
 		})
 	})

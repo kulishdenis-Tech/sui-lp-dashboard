@@ -6,6 +6,7 @@ import { PortfolioDataLoader } from '@/components/PortfolioDataLoader'
 import { ToastHost } from '@/components/ui/ToastHost'
 import { PriceSpikeWatcher } from '@/components/PriceSpikeWatcher'
 import { AppVisitLogger } from '@/components/AppVisitLogger'
+import { useRouteScroll } from '@/hooks/useRouteScroll'
 import { usePortfolioSnapshotWriter } from '@/hooks/usePortfolioSnapshotWriter'
 import { useAppStore } from '@/store/appStore'
 import { useWalletLabel } from '@/config/walletNicknameStore'
@@ -74,6 +75,7 @@ function MobileHeader({ onOpenWallet }: { onOpenWallet: () => void }) {
 
 export function MobileLayout() {
 	const { isConnected } = useWalletAuth()
+	useRouteScroll()
 	const [walletOpen, setWalletOpen] = useState(false)
 	return (
 		<div

@@ -615,6 +615,8 @@ export function PreviewDrawer({
 			return
 		}
 		if (!payload) return
+		// No wallet yet: the drawer already says to connect one, and a build without an owner only adds a raw error.
+		if (!String(payload.owner ?? '').trim()) return
 		const gen = ++buildGenerationRef.current
 		setBusy(true)
 		setPreview(null)

@@ -68,7 +68,12 @@ async function enrichClosedList(
 		return out
 	} catch (e) {
 		console.error('getClosedPositions enrich/augment failed — returning merged without full enrichment', e)
-		return merged
+		// The adapters fill USD fields with 0 until enrichment prices them. Unpriced is unknown, not $0.
+		return merged.map((c) =>
+			c.depositedUSD > 0
+				? c
+				: { ...c, depositedUSD: Number.NaN, closedValueUSD: Number.NaN, pnlUSD: Number.NaN, pnlPct: Number.NaN, partialHistory: true },
+		)
 	}
 }
 
