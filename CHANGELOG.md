@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.1
+
+- The installed app moves to a new version by itself on the first open. It used to start from the saved old version once more, now with the new server's data, so the new Current USDC Vault looked like a "USDC/USDC Cetus Vault". It never reloads with a dialog open, a field in focus or a transaction waiting for the wallet; an app left in the background for more than 15 minutes checks again on return.
+
 ## 2.18.0
 
 Current Earn vaults

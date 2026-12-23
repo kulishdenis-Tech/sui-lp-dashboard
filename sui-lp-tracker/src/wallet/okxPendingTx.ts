@@ -8,8 +8,9 @@
  */
 import { getDashboardGrpcClient } from '@/services/suiData/createGrpcClient'
 import { okxLog } from '@/wallet/okxDebugLog'
+import { OKX_PENDING_TX_KEY } from '@/wallet/okxPendingKey'
 
-const KEY = 'okx-connect-pending-tx'
+const KEY = OKX_PENDING_TX_KEY
 const MAX_AGE_MS = 10 * 60_000
 
 export type PendingOkxTx = { digest: string; owner: string; ts: number }
