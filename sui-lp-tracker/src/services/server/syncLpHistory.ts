@@ -33,7 +33,8 @@ import {
 	upsertLpHistoryRows,
 	type LpHistoryRow,
 } from '../../../api/_lib/supabaseLpHistory.ts'
-import { clientRowToClosedPosition } from '@/services/lpHistoryClient'
+import { positionHolder } from '@/services/positionHolder'
+import { clientRowToClosedPosition, type ClientLpHistoryPosition } from '@/services/lpHistoryClient'
 import { closedUsdGaps } from '@/utils/closedPositionUsd'
 import type { ClosedPosition, OpenPosition, PositionEvent } from '@/types'
 
@@ -60,7 +61,7 @@ function wantFullResync(): boolean {
 }
 
 /** Stored rows carry the parser that built them; a new version gives every incomplete row fresh attempts. */
-export const CLOSED_PARSER_VERSION = 3
+export const CLOSED_PARSER_VERSION = 4
 
 /** A price or an event can be out of reach at one moment and there at the next, so a row gets several attempts. */
 const MAX_REPAIRS = 5
@@ -85,12 +86,27 @@ const repairsOf = (position: Record<string, unknown> | undefined): number =>
 export function closedRowsToRebuild(rows: ReadonlyArray<StoredClosedRow>): string[] {
 	return rows
 		.filter((r) => {
-			if (repairsOf(r.position) >= MAX_REPAIRS) return false
+			if (r.position?.notOwned === true || repairsOf(r.position) >= MAX_REPAIRS) return false
 			const gaps = closedUsdGaps(r.events)
 			return gaps.deposit || gaps.exit || !Number.isFinite(r.position?.pnlUSD)
 		})
 		.sort((a, b) => repairsOf(a.position) - repairsOf(b.position) || (b.closedAt ?? 0) - (a.closedAt ?? 0))
 		.map((r) => r.positionId.toLowerCase())
+}
+
+/**
+ * Version 3 rebuilt rows without asking whose position it is, and took a strategy vault's history for the
+ * wallet's own (+$27,688 that never existed). Those rows are checked once.
+ */
+async function checkedOnce(
+	wallet: string,
+	rows: ReadonlyArray<ClientLpHistoryPosition>,
+): Promise<{ row: ClientLpHistoryPosition; strategy: boolean }[]> {
+	const suspects = rows.filter((r) => r.position?.parserV === 3)
+	const holders = await mapPool(suspects, 4, (r) =>
+		positionHolder(wallet, r.positionId, r.events as unknown as PositionEvent[]).catch(() => 'unknown' as const),
+	)
+	return suspects.flatMap((row, i) => (holders[i] === 'unknown' ? [] : [{ row, strategy: holders[i] === 'strategy' }]))
 }
 
 async function loadOpenPositions(wallet: string): Promise<{ positions: OpenPosition[]; failed: boolean }> {
@@ -224,6 +240,7 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 						prefetched: discoveredPriced,
 						prefetchedIncomplete: incomplete,
 						prefetchedReason: discovered.reason,
+						keepNotOwned: true,
 					})
 		const closed = closedResult.positions
 
@@ -297,6 +314,20 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 		}
 
 		const rows: LpHistoryRow[] = []
+		for (const { row: r, strategy } of await checkedOnce(wallet, knownClosed)) {
+			if (rebuildIds.has(r.positionId.toLowerCase())) continue
+			const row = closedPositionToRow(wallet, {
+				...(r.position as unknown as Parameters<typeof closedPositionToRow>[1]),
+				id: r.positionId,
+				protocol: r.protocol,
+				pair: r.pair,
+				events: r.events,
+				parserV: CLOSED_PARSER_VERSION,
+				...(strategy ? { notOwned: true, depositedUSD: Number.NaN, pnlUSD: Number.NaN, pnlPct: Number.NaN } : {}),
+			})
+			row.last_event_ts = r.lastEventTs ?? null
+			rows.push(row)
+		}
 		const openIdSet = new Set(openPositions.map((p) => p.id.toLowerCase()))
 
 		for (const cp of closed) {

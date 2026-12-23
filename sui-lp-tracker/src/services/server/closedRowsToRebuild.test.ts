@@ -35,6 +35,7 @@ describe('closedRowsToRebuild', () => {
 				row('0x03', bad, {}, 100),
 				row('0x04', bad, {}, 500),
 				row('0x05', bad, { repairs: 5, parserV: CLOSED_PARSER_VERSION - 1 }, 300),
+				row('0x06', bad, { notOwned: true }, 999),
 			]),
 		).toEqual(['0x04', '0x05', '0x03', '0x02'])
 	})

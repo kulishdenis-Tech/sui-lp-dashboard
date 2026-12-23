@@ -46,6 +46,7 @@ export type ClosedPositionLike = {
 export function clientRowToClosedPosition(row: ClientLpHistoryPosition): ClosedPositionLike | null {
 	if (row.status !== 'closed') return null
 	const p = row.position
+	if (p.notOwned === true) return null
 	const out: ClosedPositionLike = {
 		id: row.positionId,
 		protocol: String(p.protocol ?? row.protocol),
