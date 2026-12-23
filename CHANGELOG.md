@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.5
+
+- The worker keeps the Autopilot bot on the deployed code: after each deploy (and every 30 min) it rebuilds the bot when its source or the lockfile changed and stops a process older than the build; systemd starts the new one. Before, a dashboard update could leave the bot on old Cetus addresses, so Collect / Withdraw / Close kept failing. A failed build keeps the old bot running.
+- New `GET /api/deploy-status`: is the bot on the deployed code, and the error if not.
+
 ## 2.15.4
 
 - Cetus upgraded its contracts (CLMM v16 / integrate v18, DLMM v11); calls through the old versions abort. Unclaimed fees and rewards of every Cetus position could not be read, and Collect / Withdraw / Close were built for the old contract. Addresses and SDKs updated (`sui-clmm-sdk` 1.4.12, `dlmm-sdk` 1.3.5, `common-sdk` 1.4.5), checked against the on-chain upgrade history.

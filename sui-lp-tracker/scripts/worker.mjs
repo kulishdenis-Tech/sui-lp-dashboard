@@ -1,7 +1,7 @@
 /**
  * Background overview worker for mobile Home.
  * Run: npm run worker (vite-node). Writes `_local/overview-cache.json`.
- * Read-only: never signs, never talks to the autopilot bot.
+ * Read-only: never signs. On the server it also keeps the Autopilot bot on the deployed code.
  */
 import {
 	overviewCachePath,
@@ -41,7 +41,9 @@ import {
 	writeEarningsDaily,
 } from '../src/services/server/earningsDaily.ts'
 import { buildMorningBrief, buildWeeklyBrief, kyivParts, shouldSendBrief, shouldSendWeekly } from '../src/services/server/morningBrief.ts'
+import { autopilotSyncPath, syncAutopilot } from '../src/services/server/autopilotSync.ts'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { buildWalletOverview } from '../src/services/server/buildWalletOverview.ts'
 import { resolveWorkerAddresses } from '../src/services/server/overviewWallets.ts'
 import { OVERVIEW_MIN_CYCLE_MS } from '../src/services/server/overviewTypes.ts'
@@ -220,9 +222,23 @@ async function cycle() {
 	}
 }
 
+const BOT_SYNC_EVERY_MS = 30 * 60_000
+
+/** Server only (systemd sets INVOCATION_ID): a local dev run must not rebuild or stop anything. */
+async function keepBotInSync() {
+	if (!process.env.INVOCATION_ID) return
+	const root = path.dirname(path.dirname(cacheFile))
+	for (;;) {
+		const s = await syncAutopilot(root, autopilotSyncPath(cacheFile))
+		console.log(`[worker] autopilot sync: ${s.action}${s.error ? ` — ${s.error}` : ''}`)
+		await new Promise((r) => setTimeout(r, BOT_SYNC_EVERY_MS))
+	}
+}
+
 async function main() {
 	const once = process.env.WORKER_ONCE === '1' || process.env.WORKER_ONCE === 'true'
 	console.log(`[worker] start interval=${minCycleMs}ms cache=${cacheFile}${once ? ' (once)' : ''}`)
+	if (!once) void keepBotInSync().catch((e) => console.error('[worker] autopilot sync:', e instanceof Error ? e.message : e))
 	for (;;) {
 		const started = Date.now()
 		try {

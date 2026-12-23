@@ -68,7 +68,7 @@ Dashboard: `http://<tailscale-host>:4173`.
 | Unit | Role |
 |------|------|
 | `sui-lp-dashboard.service` | `WorkingDirectory=…/sui-lp-tracker`, `serve:prod` `:4173` |
-| `sui-lp-autopilot.service` | Autopilot bot, `AUTOPILOT_MODE=MONITOR_ONLY`, loopback `:5191` (no signing, no API keys). Without it `/api/autopilot/*` returns **502**: live Cetus fees on the LP tab, Build and Markets stop updating. State: `_local/autopilot.db.json`. Needs one-time `npm run build:autopilot` (update.sh does it) |
+| `sui-lp-autopilot.service` | Autopilot bot, `AUTOPILOT_MODE=MONITOR_ONLY`, loopback `:5191` (no signing, no API keys). Without it `/api/autopilot/*` returns **502**: live Cetus fees on the LP tab, Build and Markets stop updating. State: `_local/autopilot.db.json`. Built and restarted by the worker after each deploy (`autopilotSync.ts`); state and errors: `GET /api/deploy-status` |
 | `sui-lp-worker.service` | `Nice=10`, `Restart=always`, `RestartSec=10` |
 | `sui-lp-snapshot.timer` | every **5 min** → `snapshot:once` + health |
 | `sui-lp-history.service` | oneshot, `Nice=10`, `TimeoutStartSec=1800`, `npm run lp-history:sync` |
