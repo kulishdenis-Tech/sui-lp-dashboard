@@ -24,6 +24,7 @@ import { loadClosedPosTxEntries, loadTicksFromLpCache, saveClosedPosTxEntry, del
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 import { syntheticOpenFromClosed } from '@/utils/syntheticOpenFromClosed'
 import { isEmptyLpPosition } from '@/utils/lpLifecycle'
+import { closedFeesUsd, closedUsdGaps } from '@/utils/closedPositionUsd'
 import { scanCetusPositionEventsByWalletTxs } from '@/services/cetusLpEvents'
 import { scanTurbosPositionEvents } from '@/services/turbosLpEvents'
 import { timedScanStep } from '@/services/scanTiming'
@@ -620,6 +621,18 @@ export async function enrichBluefinOpenPositionWithEvents(
 		depOut = Number.NaN
 		pnlOut = Number.NaN
 		pnlPctOut = Number.NaN
+	}
+
+	if (lifecycle === 'closed') {
+		const gaps = closedUsdGaps(updatedEvents)
+		if (gaps.deposit) depOut = Number.NaN
+		if (gaps.deposit || gaps.exit) {
+			pnlOut = Number.NaN
+			pnlPctOut = Number.NaN
+			vsHodlOut = Number.NaN
+			aprOut = Number.NaN
+			hodlBasketOut = gaps.deposit ? null : hodlBasketOut
+		}
 	}
 
 	/** All-in APR лише як «ставка здобутку»; негатив (збиток) через PnL/ROI — показуємо 0. */
@@ -1276,35 +1289,15 @@ export async function enrichAllBluefinClosedPositions(
 					closeTimestampSec: closeTs,
 					quoteMemo: closedQuoteMemo,
 				})
-				let feesUsd = 0
-				for (const e of events) {
-					if (e.type === 'collect_fee' || e.type === 'collect_reward') {
-						const u = e.totalValueUSD ?? 0
-						if (u > 0) feesUsd += u
-					}
-				}
-				// Preserve NaN from incomplete deposit/exit (never coerce to $0 / 0% / −100%).
-				const dep = Number.isFinite(merged.depositedUSD)
-					? merged.depositedUSD!
-					: Number.isFinite(cp.depositedUSD)
-						? cp.depositedUSD
-						: Number.NaN
-				const pnl = Number.isFinite(merged.pnlUSD)
-					? merged.pnlUSD!
-					: Number.isFinite(cp.pnlUSD)
-						? cp.pnlUSD
-						: Number.NaN
-				const closedVal =
-					Number.isFinite(dep) && Number.isFinite(pnl)
-						? dep + pnl
-						: Number.isFinite(cp.closedValueUSD)
-							? cp.closedValueUSD
-							: Number.NaN
-				const vsH = Number.isFinite(merged.vsHodlDeltaUSD)
-					? merged.vsHodlDeltaUSD!
-					: Number.isFinite(cp.vsHodlDeltaUSD)
-						? cp.vsHodlDeltaUSD!
-						: Number.NaN
+				const feesUsd = closedFeesUsd(events)
+				// Unknown stays unknown. The record's own figures are used only when it has no events to judge by.
+				const own = events.length === 0 && cp.depositedUSD > 0
+				const known = (v: number | undefined, fallback: number | undefined) =>
+					Number.isFinite(v) ? v! : own && Number.isFinite(fallback) ? fallback! : Number.NaN
+				const dep = known(merged.depositedUSD, cp.depositedUSD)
+				const pnl = known(merged.pnlUSD, cp.pnlUSD)
+				const closedVal = Number.isFinite(dep) && Number.isFinite(pnl) ? dep + pnl : Number.NaN
+				const vsH = known(merged.vsHodlDeltaUSD, cp.vsHodlDeltaUSD)
 				const estIl = Number.isFinite(vsH) && vsH < 0 ? vsH : 0
 				const hodlBasket = merged.hodlBasketUsdAtHorizon
 
@@ -1346,11 +1339,7 @@ export async function enrichAllBluefinClosedPositions(
 					...(enrichedTickUpper != null ? { tickUpper: enrichedTickUpper } : {}),
 					depositedUSD: dep,
 					pnlUSD: pnl,
-					pnlPct: Number.isFinite(merged.pnlPct)
-						? merged.pnlPct!
-						: Number.isFinite(cp.pnlPct)
-							? cp.pnlPct
-							: Number.NaN,
+					pnlPct: known(merged.pnlPct, cp.pnlPct),
 					closedValueUSD: closedVal,
 					totalFeesCollectedUSD: feesUsd,
 					lifetimeEarningsUSD: Number.isFinite(merged.lifetimeEarningsUSD)

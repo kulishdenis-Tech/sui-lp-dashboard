@@ -13,7 +13,7 @@ const STORE_NAME = 'closed_by_wallet'
 const DB_VERSION = 1
 
 /** Bump when closed rows are computed differently: older local rows are dropped and rebuilt. */
-export const CLOSED_SNAPSHOT_PARSER = 2
+export const CLOSED_SNAPSHOT_PARSER = 3
 
 export type ClosedPositionsSnapshot = {
 	parser?: number

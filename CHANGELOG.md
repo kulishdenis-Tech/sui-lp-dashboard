@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.17.0
+
+Net Worth chart
+
+- 24h, 7d, 30d show exactly that period. Points were spaced by their number, not by time: the last 8 days (every 15 min) took more than half of a 30-day chart, and a phone could not fit more than about 6 days, so "7d" and "30d" looked alike. The line is now drawn on an even time grid; a period longer than the history leaves the missing days empty.
+
+Closed positions
+
+- A deposit or withdrawal without a price counted as $0. Positions with neither price showed "$0.00 / 0.0%" (15 of 16 on one wallet), and three without a recorded deposit showed the whole withdrawal as profit (+$10,626). Such rows now show "—", stay out of the totals, and a line under the totals says how many.
+- The history sync looks up the missing prices and deposits again, up to 8 positions per run and 5 attempts each, and replaces the placeholder of a position that disappeared before its close was read.
+- Sorting by PnL or ROI keeps unknown values last in both directions. The position page shows withdrawn token amounts even when they have no price.
+
+Activity
+
+- Bluefin, Navi, AlphaLend and Current Multiply transactions have names (they were "Contract Interaction"). A closed position is called "Close Position" and not after the first reward it collected; a first supply to Current is "Supply". Price updates and bookkeeping events no longer add an "unrecognized" mark. A swap through an unknown router is a swap when exactly one coin went out and one came in.
+- Historical prices are rounded and name their real source (DefiLlama).
+
+Other fixes
+
+- Net APR of Current is measured on equity (supplied − borrowed), as its tooltip says; it was divided by the supplied total and looked about half as high.
+- A position opened from the middle of a list started half-way down its page. Screens now open at the top, and Back returns to the same place in the list; on a phone also to the same tab (Closed, Vaults).
+- Unit prices below one cent are shown ($0.0040, not "<$0.01").
+- Build names the field that is still missing (Max buy price was not mentioned) and no longer shows a raw server error when no wallet is connected.
+- Multiply: borrow cost has a minus in the yield breakdown; no "+0.0%" for a vault without a cost basis on a phone.
+- Incremental portfolio history is cleaned of bad points the same way as a full load.
+
 ## 2.16.2
 
 - The list of files to preload runs before the stylesheet, so the page's code is requested one round trip earlier. The prepared compressed copies include gzip (the plain Tailscale address is HTTP, where browsers do not ask for Brotli).

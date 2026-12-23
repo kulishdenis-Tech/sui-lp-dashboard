@@ -6,6 +6,7 @@ import { PortfolioDataLoader } from '@/components/PortfolioDataLoader'
 import { ToastHost } from '@/components/ui/ToastHost'
 import { PriceSpikeWatcher } from '@/components/PriceSpikeWatcher'
 import { AppVisitLogger } from '@/components/AppVisitLogger'
+import { useRouteScroll } from '@/hooks/useRouteScroll'
 import { usePortfolioSnapshotWriter } from '@/hooks/usePortfolioSnapshotWriter'
 
 function PortfolioSnapshotWriterHost() {
@@ -15,6 +16,7 @@ function PortfolioSnapshotWriterHost() {
 
 export function AppLayout() {
 	const { isConnected } = useWalletAuth()
+	useRouteScroll()
 	return (
 		<div
 			className={`min-h-screen bg-app-bg ${

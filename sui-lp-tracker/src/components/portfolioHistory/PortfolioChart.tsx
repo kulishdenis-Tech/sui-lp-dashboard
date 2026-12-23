@@ -23,12 +23,14 @@ import {
 	type MouseEventParams,
 	type LogicalRange,
 	type Time,
+	type WhitespaceData,
 } from 'lightweight-charts'
 import type { PortfolioSnapshot } from '@/services/portfolioSnapshotIdb'
 import type { TimeRange } from '@/hooks/usePortfolioHistory'
 import { compactUsdTicks, formatUSDAdaptive } from '@/utils/formatting'
 import { isChartableSnapshot } from '@/utils/snapshotCompleteness'
 import { chartFitKey, shouldRefitViewport } from '@/components/portfolioHistory/portfolioChartViewport'
+import { chartGrid, type GridCell } from '@/components/portfolioHistory/chartGrid'
 import { PortfolioHistoryMeta } from '@/components/portfolioHistory/PortfolioHistoryMeta'
 
 export type ChartMode = 'total' | 'components'
@@ -43,13 +45,6 @@ const COLORS = {
 	lp: '#38bdf8',
 	lending: '#34d399',
 } as const
-
-const RANGE_MS: Record<TimeRange, number> = {
-	'24h': 24 * 60 * 60 * 1000,
-	'7d': 7 * 24 * 60 * 60 * 1000,
-	'30d': 30 * 24 * 60 * 60 * 1000,
-	all: 0,
-}
 
 type Props = {
 	snapshots: PortfolioSnapshot[]
@@ -79,32 +74,15 @@ function fmtTs(ts: number | null | undefined): string {
 	})
 }
 
-function dedupeAscending(rows: LineData[]): LineData[] {
-	const out: LineData[] = []
-	for (const row of rows) {
-		const prev = out[out.length - 1]
-		if (prev && prev.time === row.time) {
-			out[out.length - 1] = row
-			continue
-		}
-		out.push(row)
-	}
-	return out
-}
-
 function toLine(
-	snaps: PortfolioSnapshot[],
+	cells: readonly GridCell[],
 	pick: (s: PortfolioSnapshot) => number | null,
-): LineData[] {
-	const rows: LineData[] = []
-	for (const s of snaps) {
-		if (!isChartableSnapshot(s)) continue
-		const v = pick(s)
-		if (v == null || !Number.isFinite(v)) continue
-		const t = Math.floor((s.hourBucket || s.ts) / 1000) as UTCTimestamp
-		rows.push({ time: t, value: v })
-	}
-	return dedupeAscending(rows.sort((a, b) => (a.time as number) - (b.time as number)))
+): (LineData | WhitespaceData)[] {
+	return cells.map(({ t, snap }) => {
+		const time = Math.floor(t / 1000) as UTCTimestamp
+		const value = snap ? pick(snap) : null
+		return value != null && Number.isFinite(value) ? { time, value } : { time }
+	})
 }
 
 /** DEV-only harness for viewport persistence QA (never writes IDB). */
@@ -178,6 +156,9 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 		() => merged.filter((s) => isChartableSnapshot(s)).slice().sort((a, b) => a.ts - b.ts),
 		[merged],
 	)
+	const cells = useMemo(() => chartGrid(chartable, range), [chartable, range])
+	const cellsRef = useRef(cells)
+	cellsRef.current = cells
 	const latestObs = chartable.at(-1)?.observedAtMs ?? chartable.at(-1)?.ts ?? null
 
 	const empty = chartable.length === 0
@@ -226,17 +207,8 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 		beginSuppressRangeNotify()
 		// Period change: drop any manual price-axis drag and rescale Y to the visible window.
 		chart.priceScale('right').applyOptions({ autoScale: true })
-		if (range === 'all' || RANGE_MS[range] <= 0) {
-			chart.timeScale().fitContent()
-		} else {
-			const to = Math.floor(Date.now() / 1000) as UTCTimestamp
-			const from = Math.floor((Date.now() - RANGE_MS[range]) / 1000) as UTCTimestamp
-			try {
-				chart.timeScale().setVisibleRange({ from, to })
-			} catch {
-				chart.timeScale().fitContent()
-			}
-		}
+		// The grid covers exactly the chosen period, so fitting it is showing the period.
+		chart.timeScale().fitContent()
 		endSuppressRangeNotify()
 		chart.priceScale('right').applyOptions({ autoScale: true })
 		fitKeyRef.current = nextKey
@@ -278,6 +250,11 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 				timeVisible: true,
 				secondsVisible: false,
 				ticksVisible: false,
+				minBarSpacing: 0.25,
+				lockVisibleTimeRangeOnResize: true,
+				// Nothing outside the period to scroll to; edge labels are also kept whole.
+				fixLeftEdge: true,
+				fixRightEdge: true,
 				tickMarkFormatter: (time: number, tickMarkType: number) => {
 					const d = new Date(time * 1000)
 					if (tickMarkType <= 2) {
@@ -373,8 +350,8 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 				hideTip()
 				return
 			}
-			const ts = (param.time as number) * 1000
-			const when = fmtTs(ts)
+			const cell = cellsRef.current.find((c) => Math.floor(c.t / 1000) === (param.time as number))
+			const when = fmtTs(cell?.snap ? cell.snap.hourBucket || cell.snap.ts : (param.time as number) * 1000)
 			const lines: string[] = [`<div class="text-[10px] text-slate-400">${when}</div>`]
 			const showComponents = modeRef.current === 'components' && componentsAvailRef.current
 			const tVal = param.seriesData.get(total) as { value?: number } | undefined
@@ -469,9 +446,9 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 		beginSuppressRangeNotify()
 		if (showComponents) {
 			total.setData([])
-			wallet.setData(toLine(chartable, (s) => (Number.isFinite(s.walletUSD) ? s.walletUSD : null)))
+			wallet.setData(toLine(cells, (s) => (Number.isFinite(s.walletUSD) ? s.walletUSD : null)))
 			lp.setData(
-				toLine(chartable, (s) => {
+				toLine(cells, (s) => {
 					const v =
 						(Number.isFinite(s.lpUSD) ? s.lpUSD : 0) +
 						(Number.isFinite(s.aftermathUSD) ? s.aftermathUSD : 0)
@@ -479,7 +456,7 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 				}),
 			)
 			lending.setData(
-				toLine(chartable, (s) =>
+				toLine(cells, (s) =>
 					Number.isFinite(s.lendingNetUSD) ? s.lendingNetUSD : null,
 				),
 			)
@@ -487,14 +464,14 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 			wallet.setData([])
 			lp.setData([])
 			lending.setData([])
-			total.setData(toLine(chartable, (s) => (Number.isFinite(s.totalUSD) ? s.totalUSD : null)))
+			total.setData(toLine(cells, (s) => (Number.isFinite(s.totalUSD) ? s.totalUSD : null)))
 		}
 		endSuppressRangeNotify()
 
 		cancelRafs()
-		// Дані періоду можуть догрузитись ПІСЛЯ перемикання 24h/7d/30d: lightweight-charts зберігає
-		// логічний (індексний) діапазон, тому без refit графік «їде» вліво.
-		const start = chartable[0]?.ts ?? null
+		// Дані періоду можуть догрузитись ПІСЛЯ перемикання 24h/7d/30d, а сітка щочверть години зсувається:
+		// lightweight-charts зберігає логічний (індексний) діапазон, тому без refit графік «їде» вліво.
+		const start = cells[0]?.t ?? null
 		if (start !== dataStartRef.current) {
 			dataStartRef.current = start
 			if (!userInteractedRef.current) fitKeyRef.current = null
@@ -506,7 +483,7 @@ export const PortfolioChart = forwardRef<PortfolioChartHandle, Props>(function P
 		rafIdsRef.current.push(id)
 		// mode intentionally omitted from fit key — Total↔Breakdown keeps viewport
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [chartable, mode, componentsAvailable, range, viewKey, ready])
+	}, [cells, mode, componentsAvailable, range, viewKey, ready])
 
 	useEffect(() => {
 		const chart = chartRef.current

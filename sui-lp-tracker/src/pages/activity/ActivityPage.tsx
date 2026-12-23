@@ -797,7 +797,7 @@ function ActivityDrawer({
 					{tx.activities.map((a) => (
 						<li key={a.id} className="rounded border border-slate-800 p-2 text-sm">
 							<div className="text-slate-100">{ACTIVITY_LABEL[a.kind]}{a.protocol ? ` · ${a.protocol}` : ''}</div>
-							{collectFeesExplicitlyZero(a) ? <div className="font-mono text-xs text-slate-400">No fees collected</div> : a.actionAmounts.length === 0 ? <div className="font-mono text-xs text-slate-400">Amount unavailable</div> : null}
+							{collectFeesExplicitlyZero(a) ? <div className="font-mono text-xs text-slate-400">No fees collected</div> : a.actionAmounts.length === 0 && a.completeness === 'partial' ? <div className="font-mono text-xs text-slate-400">Amount unavailable</div> : null}
 							{collectFeesExplicitlyZero(a) ? null : a.actionAmounts.map((amt, i) => {
 								const meta = amt.coinType ? coinLabel(amt.coinType) : null
 								const shown =
@@ -836,7 +836,7 @@ function ActivityDrawer({
 									) : null}
 									<div className="text-slate-500">
 										{price && 'usd' in price
-											? `Historical $${price.usd} · ${price.source}`
+											? `Historical $${price.usd} · DefiLlama`
 											: 'Historical USD unavailable'}
 									</div>
 								</span>

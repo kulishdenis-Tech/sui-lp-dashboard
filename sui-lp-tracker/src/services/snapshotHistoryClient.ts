@@ -50,10 +50,12 @@ export async function loadSnapshotHistory(
 	if (cur && now - cur.checkedAt < FRESH_MS) return cur.rows
 	const lastTs = cur?.rows[cur.rows.length - 1]?.ts ?? 0
 	const partial = cur != null && now - cur.fullAt < FULL_EVERY_MS && now - lastTs < SNAPSHOT_FULL_DETAIL_MS
-	const got = await fetchPackedSnapshots(wallet, partial ? lastTs - OVERLAP_MS : undefined)
+	const since = lastTs - OVERLAP_MS
+	const got = await fetchPackedSnapshots(wallet, partial ? since : undefined)
 	if (!got) return cur?.rows ?? null
 	const next: Series = partial
-		? { rows: mergeSnapshotsByBucket(cur!.rows, got), fullAt: cur!.fullAt, checkedAt: now }
+		// The answer replaces the overlap: a point the server has dropped as bad since then goes away too.
+		? { rows: mergeSnapshotsByBucket(cur!.rows.filter((r) => r.ts < since), got), fullAt: cur!.fullAt, checkedAt: now }
 		: { rows: got, fullAt: now, checkedAt: now }
 	memory.set(wallet, next)
 	void saveHistoryCache(wallet, { packed: packSnapshots(wallet, next.rows), fullAt: next.fullAt })

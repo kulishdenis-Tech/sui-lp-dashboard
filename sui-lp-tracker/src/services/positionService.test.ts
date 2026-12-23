@@ -90,7 +90,10 @@ describe('getClosedPositions', () => {
 		mockEnrich.mockRejectedValue(new Error('enrich failed'))
 
 		const out = await getClosedPositions(WALLET)
-		expect(out.positions).toEqual([bf])
+		// Кошти ще не оцінені: це «невідомо», а не $0.
+		expect(out.positions).toEqual([
+			{ ...bf, depositedUSD: NaN, closedValueUSD: NaN, pnlUSD: NaN, pnlPct: NaN, partialHistory: true },
+		])
 		expect(out.incomplete).toBe(false)
 	})
 

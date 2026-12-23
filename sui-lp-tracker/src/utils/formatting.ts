@@ -49,7 +49,9 @@ export function asFiniteNumber(n: number | null | undefined): number | null {
 export function formatUSD(n: number | null | undefined, digits = 2): string {
 	const v = asFiniteNumber(n)
 	if (v == null) return '—'
-	if (v !== 0 && Math.abs(v) < 0.01 && digits >= 2) return v < 0 ? '>-$0.01' : '<$0.01'
+	// Unit prices ask for more digits: $0.004 must not read as "<$0.01".
+	const least = 10 ** -digits
+	if (v !== 0 && Math.abs(v) < least && digits >= 2) return `${v < 0 ? '>-' : '<'}$${least.toFixed(digits)}`
 	const normalized = Object.is(v, -0) ? 0 : v
 	return new Intl.NumberFormat('en-US', {
 		style: 'currency',

@@ -1,5 +1,7 @@
 /** Client-safe LP history shapes (no Node / Supabase admin imports). */
 
+import { closedFeesUsd, closedUsdGaps } from '@/utils/closedPositionUsd'
+
 export type LpHistoryStatus = 'open' | 'closed'
 
 export type LpHistoryEvent = Record<string, unknown>
@@ -44,7 +46,7 @@ export type ClosedPositionLike = {
 export function clientRowToClosedPosition(row: ClientLpHistoryPosition): ClosedPositionLike | null {
 	if (row.status !== 'closed') return null
 	const p = row.position
-	return {
+	const out: ClosedPositionLike = {
 		id: row.positionId,
 		protocol: String(p.protocol ?? row.protocol),
 		pair: String(p.pair ?? row.pair),
@@ -64,4 +66,20 @@ export function clientRowToClosedPosition(row: ClientLpHistoryPosition): ClosedP
 		partialHistory: Boolean(p.partialHistory ?? row.scanPartial),
 		...p,
 	}
+	// Rows stored before prices were available hold 0 where the value is unknown.
+	const gaps = closedUsdGaps(row.events)
+	if (gaps.deposit) out.depositedUSD = Number.NaN
+	if (gaps.deposit || gaps.exit) {
+		out.closedValueUSD = Number.NaN
+		out.pnlUSD = Number.NaN
+		out.pnlPct = Number.NaN
+		out.vsHodlDeltaUSD = Number.NaN
+		out.aprEstimatePct = Number.NaN
+		out.partialHistory = true
+	}
+	if (!(out.totalFeesCollectedUSD > 0)) {
+		out.totalFeesCollectedUSD = closedFeesUsd(row.events)
+		out.lifetimeEarningsUSD = out.totalFeesCollectedUSD
+	}
+	return out
 }

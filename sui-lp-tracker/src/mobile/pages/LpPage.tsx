@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { usePositions } from '@/hooks/usePositions'
 import { useAppStore } from '@/store/appStore'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
@@ -42,7 +42,8 @@ function PositionRow({ p, onOpen }: { p: OpenPosition; onOpen: () => void }) {
 	const band = BAND[classifyLpBand(p)] ?? BAND.unknown
 	const unclaimed = (p.unclaimedFeeUSD || 0) + (p.unclaimedRewardUSD || 0)
 	const unclaimedKnown = unclaimedIncomeUsdOrNull(p) != null || unclaimed > 0
-	const pnl = p.pnlPct
+	// No cost basis (Multiply vaults): there is no PnL to show, not a "+0.0%".
+	const pnl = p.depositedUSD > 0 ? p.pnlPct : Number.NaN
 	return (
 		<button
 			type="button"
@@ -99,7 +100,12 @@ export function LpPage() {
 	const { open, closed, isLoading, isLoadingClosed, error } = usePositions()
 	const filter = useAppStore((s) => s.protocolFilter)
 	const setFilter = useAppStore((s) => s.setProtocolFilter)
-	const [view, setView] = useState<View>('open')
+	// Back from a position returns to the list it was opened from.
+	const { state } = useLocation()
+	const [view, setView] = useState<View>(() => {
+		const from = (state as { lpView?: View } | null)?.lpView
+		return from === 'vaults' || from === 'closed' ? from : 'open'
+	})
 	const [showEmpty, setShowEmpty] = useState(false)
 	const [showUntracked, setShowUntracked] = useState(false)
 

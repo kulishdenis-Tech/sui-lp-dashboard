@@ -1,42 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { closedRowsToRebuild } from '@/services/server/syncLpHistory'
+import { closedRowsToRebuild, CLOSED_PARSER_VERSION } from '@/services/server/syncLpHistory'
 
-const row = (positionId: string, types: string[], over: Record<string, unknown> = {}, protocol = 'cetus') => ({
-	positionId,
-	protocol,
-	events: types.map((type) => ({ type })),
-	position: over,
+const ev = (type: string, usd: number | null, amount = 10) => ({ type, tokenAAmount: amount, tokenBAmount: 0, totalValueUSD: usd })
+const row = (positionId: string, events: Record<string, unknown>[], position: Record<string, unknown> = {}, closedAt = 0) => ({
+	positionId, protocol: 'cetus', events, position: { parserV: CLOSED_PARSER_VERSION, pnlUSD: 1, ...position }, closedAt,
 })
+const add = ev('add_liquidity', 62.07)
+const remove = ev('remove_liquidity', 11.78)
+const close = { type: 'close_position', tokenAAmount: 0, tokenBAmount: 0, totalValueUSD: null }
 
 describe('closedRowsToRebuild', () => {
-	it('picks Cetus closes that lost their withdrawal, once per parser version', () => {
+	it('picks rows whose deposit or withdrawal is missing or unpriced, and leaves complete ones', () => {
 		expect(
 			closedRowsToRebuild([
-				row('0xAA', ['add_liquidity', 'close_position']),
-				row('0xbb', ['add_liquidity', 'remove_liquidity', 'close_position']),
-				row('0xcc', ['add_liquidity', 'close_position'], { parserV: 2 }),
-				row('0xdd', ['add_liquidity', 'close_position'], {}, 'bluefin'),
-				row('0xee', ['close_position']),
+				row('0xAA', [add, close]),
+				row('0xbb', [add, remove, close]),
+				row('0xcc', [ev('add_liquidity', null), remove]),
+				row('0xdd', [add, ev('remove_liquidity', 0)]),
+				row('0xee', [remove, close]),
 			]),
-		).toEqual(['0xaa'])
+		).toEqual(['0xaa', '0xcc', '0xdd', '0xee'])
 	})
 
-	it('repairs a row that has every price but no PnL, a limited number of times', () => {
-		const events = (addUsd: number | null) => [
-			{ type: 'add_liquidity', totalValueUSD: addUsd },
-			{ type: 'remove_liquidity', totalValueUSD: 11.78 },
-			{ type: 'close_position', totalValueUSD: null },
-		]
-		const stored = (positionId: string, position: Record<string, unknown>, addUsd: number | null = 62.07) => ({
-			positionId, protocol: 'cetus', events: events(addUsd), position: { parserV: 2, ...position },
-		})
+	it('repairs a priced row without PnL', () => {
+		expect(closedRowsToRebuild([row('0x01', [add, remove], { pnlUSD: null }), row('0x02', [add, remove])])).toEqual(['0x01'])
+	})
+
+	it('takes the least-tried and newest first, stops after five attempts, and starts over for a new parser', () => {
+		const bad = [ev('add_liquidity', null), remove]
 		expect(
 			closedRowsToRebuild([
-				stored('0x01', { pnlUSD: null }),
-				stored('0x02', { pnlUSD: -49.9 }),
-				stored('0x03', { pnlUSD: null }, null),
-				stored('0x04', { pnlUSD: null, repairs: 5 }),
+				row('0x01', bad, { repairs: 5 }),
+				row('0x02', bad, { repairs: 2 }, 900),
+				row('0x03', bad, {}, 100),
+				row('0x04', bad, {}, 500),
+				row('0x05', bad, { repairs: 5, parserV: CLOSED_PARSER_VERSION - 1 }, 300),
 			]),
-		).toEqual(['0x01'])
+		).toEqual(['0x04', '0x05', '0x03', '0x02'])
 	})
 })

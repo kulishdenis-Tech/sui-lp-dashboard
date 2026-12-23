@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAppStore } from '@/store/appStore'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
+import { closedUsdGaps } from '@/utils/closedPositionUsd'
 import type { ClosedPosition, OpenPosition, PositionEvent } from '@/types'
 import { filterRedundantBluefinOpenEvents } from '@/utils/bluefinEventHistory'
 import {
@@ -181,13 +182,14 @@ export function usePositionDetailData() {
 			const t = eventTotalUsd(e)
 			const ua = e.valueUsdA != null && Number.isFinite(e.valueUsdA) ? e.valueUsdA : 0
 			const ub = e.valueUsdB != null && Number.isFinite(e.valueUsdB) ? e.valueUsdB : 0
-			if (e.type === 'add_liquidity' && t > 0) {
+			// Token amounts are on chain with or without a price.
+			if (e.type === 'add_liquidity') {
 				depositsUsd += t
 				depUsdA += ua
 				depUsdB += ub
 				depQtyA += e.tokenAAmount
 				depQtyB += e.tokenBAmount
-			} else if (e.type === 'remove_liquidity' && t > 0) {
+			} else if (e.type === 'remove_liquidity') {
 				withdrawsUsd += t
 				wdUsdA += ua
 				wdUsdB += ub
@@ -204,6 +206,23 @@ export function usePositionDetailData() {
 				prev.qty += e.rewardAmount
 				prev.usd += e.valueUsdReward ?? 0
 				rewardRows.set(sym, prev)
+			}
+		}
+		// Collected, but no event has a price: the value is unknown, not $0.
+		if (feeQtyA > 0 && !(feeUsdA > 0)) feeUsdA = Number.NaN
+		if (feeQtyB > 0 && !(feeUsdB > 0)) feeUsdB = Number.NaN
+		for (const row of rewardRows.values()) if (!(row.usd > 0)) row.usd = Number.NaN
+		if (detailFromClosed) {
+			const gaps = closedUsdGaps(evs)
+			if (gaps.deposit) {
+				depositsUsd = Number.NaN
+				if (depQtyA > 0 || depQtyB === 0) depUsdA = Number.NaN
+				if (depQtyB > 0 || depQtyA === 0) depUsdB = Number.NaN
+			}
+			if (gaps.exit) {
+				withdrawsUsd = Number.NaN
+				if (wdQtyA > 0 || wdQtyB === 0) wdUsdA = Number.NaN
+				if (wdQtyB > 0 || wdQtyA === 0) wdUsdB = Number.NaN
 			}
 		}
 		const usdA = depUsdA - wdUsdA
@@ -240,7 +259,7 @@ export function usePositionDetailData() {
 			evsVisible: filterRedundantBluefinOpenEvents(evs),
 			claimedFeeRewardAgg: { feeQtyA, feeQtyB, feeUsdA, feeUsdB, rewardRows },
 		}
-	}, [position, positionEvents])
+	}, [position, positionEvents, detailFromClosed])
 
 	/**
 	 * Empty NFT with a completed withdrawal is economically closed: principal is out,
@@ -296,6 +315,7 @@ export function usePositionDetailData() {
 			if (Number.isFinite(cv) && cv > 0) return cv
 			const lifeRaw = closedRec.lifetimeEarningsUSD
 			const life = typeof lifeRaw === 'number' && Number.isFinite(lifeRaw) ? lifeRaw : 0
+			// Exit value unknown stays unknown: fees alone are not what the position was worth.
 			return withdrawLegs.totalUsd + life
 		}
 		return positionValueUsd(position)

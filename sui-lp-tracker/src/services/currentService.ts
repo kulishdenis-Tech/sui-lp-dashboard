@@ -1716,7 +1716,8 @@ export async function getCurrentPositions(
 	const supplyYield = supplies.reduce((s, x) => s + x.currentValueUSD * x.supplyAPR, 0)
 	const borrowCost = borrows.reduce((s, x) => s + x.currentDebtUSD * x.netBorrowCost, 0)
 	const netValueUSD = totalSuppliedUSD - totalBorrowedUSD
-	const netAPR = totalSuppliedUSD > 0 ? (supplyYield - borrowCost) / totalSuppliedUSD : null
+	// On equity, like Navi and Suilend and as the tooltip says: Daily Earnings × 365 / (Supplied − Borrowed).
+	const netAPR = netValueUSD > 0 ? (supplyYield - borrowCost) / netValueUSD : null
 	const rewardsToClaim = mergeClaimed(claimed)
 	const unclaimedUSD = rewardsToClaim.reduce((s, r) => s + r.valueUSD, 0)
 	let cashflowUsd: LendingCashflowUsd | null = null

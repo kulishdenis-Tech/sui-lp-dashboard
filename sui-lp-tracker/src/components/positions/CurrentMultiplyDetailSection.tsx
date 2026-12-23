@@ -368,7 +368,7 @@ export function CurrentMultiplyDetailSection({ position, onRefresh }: Props) {
 							</span>
 							<span className="font-mono text-slate-100">
 								{m?.apr.borrowCostAnnualUsd != null
-									? formatUSD(m.apr.borrowCostAnnualUsd) + '/yr'
+									? formatUSD(-Math.abs(m.apr.borrowCostAnnualUsd)) + '/yr'
 									: '—'}
 							</span>
 						</div>

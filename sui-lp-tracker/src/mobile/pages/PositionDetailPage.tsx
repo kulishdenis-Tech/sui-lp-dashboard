@@ -14,7 +14,7 @@ import { isHaedalLendingVaultPosition } from '@/utils/haedalLendingVault'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
 import { lpProtocolUsesOnChainHistory } from '@/utils/lpPositionHistoryUi'
 import { formatUSDAdaptive } from '@/utils/formatting'
-import { totalLifetimeEarningsUsd, claimedEarningsUsd, unclaimedIncomeUsdOrNull } from '@/utils/positionDerivedMetrics'
+import { totalLifetimeEarningsUsd, claimedEarningsUsdOrNull, unclaimedIncomeUsdOrNull } from '@/utils/positionDerivedMetrics'
 
 const card = 'rounded-2xl border border-slate-800 bg-slate-900/60'
 
@@ -109,8 +109,8 @@ export function PositionDetailPage() {
 	const vp = d.valueCardPosition ?? p
 	const unclaimed = (p.unclaimedFeeUSD || 0) + (p.unclaimedRewardUSD || 0)
 	const unclaimedKnown = unclaimedIncomeUsdOrNull(p) != null
-	const claimed = claimedEarningsUsd(p)
-	const totalEarn = totalLifetimeEarningsUsd(p)
+	const claimed = claimedEarningsUsdOrNull(p) ?? Number.NaN
+	const totalEarn = closed && !Number.isFinite(claimed) ? Number.NaN : totalLifetimeEarningsUsd(p)
 	const rewardApr = p.cetusVault?.rewardAprPct
 	const apr = vault && d.vaultAprPct != null ? d.vaultAprPct + (rewardApr != null && Number.isFinite(rewardApr) ? rewardApr : 0) : vault ? null : d.earnAprPct
 	const days = Number.isFinite(p.daysOpen) ? `${Math.max(0, Math.round(p.daysOpen))}d` : '—'

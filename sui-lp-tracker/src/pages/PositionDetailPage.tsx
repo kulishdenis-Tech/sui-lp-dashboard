@@ -342,6 +342,7 @@ export function PositionDetailPage() {
 								showMetrics={showMetrics}
 								vsHodlRoiPct={vsHodlRoiPct}
 								ilPctVsHodl={ilPctVsHodl}
+								closedDetail={detailFromClosed}
 							/>
 						</div>
 					</div>
