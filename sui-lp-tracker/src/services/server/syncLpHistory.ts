@@ -60,23 +60,38 @@ function wantFullResync(): boolean {
 /** Stored rows carry the parser that built them; older ones are rebuilt once when it matters. */
 export const CLOSED_PARSER_VERSION = 2
 
+/** A rebuilt row can miss its PnL when one historical price was not available at that moment. */
+const MAX_REPAIRS = 5
+
+type StoredClosedRow = {
+	positionId: string
+	protocol: string
+	events: ReadonlyArray<Record<string, unknown>>
+	position: Record<string, unknown>
+}
+
 /**
- * Closed Cetus rows without a withdrawal: a DLMM close (amounts sit inside the close event) or a
- * RemoveLiquidityV2 that an older parser skipped. They show the whole deposit as a loss.
+ * Closed rows worth building again:
+ * - Cetus without a withdrawal: a DLMM close (amounts sit inside the close event) or a RemoveLiquidityV2
+ *   that an older parser skipped. They show the whole deposit as a loss.
+ * - PnL unknown although the stored deposits and withdrawals all have a price.
  */
-export function closedRowsToRebuild(
-	rows: ReadonlyArray<{ positionId: string; protocol: string; events: ReadonlyArray<Record<string, unknown>>; position: Record<string, unknown> }>,
-): string[] {
-	return rows
-		.filter(
-			(r) =>
-				r.protocol === 'cetus' &&
-				Number(r.position?.parserV ?? 1) < CLOSED_PARSER_VERSION &&
-				r.events.some((e) => e.type === 'add_liquidity') &&
-				r.events.some((e) => e.type === 'close_position') &&
-				!r.events.some((e) => e.type === 'remove_liquidity'),
-		)
-		.map((r) => r.positionId.toLowerCase())
+export function closedRowsToRebuild(rows: ReadonlyArray<StoredClosedRow>): string[] {
+	const has = (r: StoredClosedRow, type: string) => r.events.some((e) => e.type === type)
+	const priced = (r: StoredClosedRow, type: string) =>
+		has(r, type) && r.events.every((e) => e.type !== type || (typeof e.totalValueUSD === 'number' && e.totalValueUSD > 0))
+	const lostWithdrawal = (r: StoredClosedRow) =>
+		r.protocol === 'cetus' &&
+		Number(r.position?.parserV ?? 1) < CLOSED_PARSER_VERSION &&
+		has(r, 'add_liquidity') &&
+		has(r, 'close_position') &&
+		!has(r, 'remove_liquidity')
+	const lostPnl = (r: StoredClosedRow) =>
+		!Number.isFinite(r.position?.pnlUSD) &&
+		Number(r.position?.repairs ?? 0) < MAX_REPAIRS &&
+		priced(r, 'add_liquidity') &&
+		priced(r, 'remove_liquidity')
+	return rows.filter((r) => lostWithdrawal(r) || lostPnl(r)).map((r) => r.positionId.toLowerCase())
 }
 
 async function loadOpenPositions(wallet: string): Promise<{ positions: OpenPosition[]; failed: boolean }> {
@@ -175,6 +190,14 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 						.filter((c) => !knownIds.has(c.id.toLowerCase()) || rebuildIds.has(c.id.toLowerCase()))
 						.map((c) => c.id)
 
+		// A rebuilt row keeps the prices it already had: an old quote may not be available again.
+		const knownClosedById = new Map(knownClosed.map((row) => [row.positionId.toLowerCase(), row]))
+		const discoveredPriced = discovered.positions.map((c) => {
+			const known = rebuildIds.has(c.id.toLowerCase()) ? knownClosedById.get(c.id.toLowerCase()) : undefined
+			if (!known) return c
+			return { ...c, events: mergeLpHistoryEvents(known.events as unknown as PositionEvent[], c.events ?? []) }
+		})
+
 		const closedResult =
 			newIds.length === 0
 				? {
@@ -184,7 +207,7 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 					}
 				: await getClosedPositions(wallet, {
 						onlyIds: newIds,
-						prefetched: discovered.positions,
+						prefetched: discoveredPriced,
 						prefetchedIncomplete: incomplete,
 						prefetchedReason: discovered.reason,
 					})
@@ -265,7 +288,7 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 		for (const cp of closed) {
 			const prev =
 				knownOpenById.get(cp.id.toLowerCase()) ??
-				knownClosed.find((row) => row.positionId.toLowerCase() === cp.id.toLowerCase())
+				knownClosedById.get(cp.id.toLowerCase())
 			const merged = mergeLpHistoryEvents(
 				(prev?.events ?? []) as unknown as PositionEvent[],
 				(cp.events ?? []) as unknown as PositionEvent[],
@@ -273,6 +296,7 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 			const row = closedPositionToRow(wallet, {
 				...(cp as unknown as Parameters<typeof closedPositionToRow>[1]),
 				parserV: CLOSED_PARSER_VERSION,
+				...(rebuildIds.has(cp.id.toLowerCase()) ? { repairs: Number(prev?.position?.repairs ?? 0) + 1 } : {}),
 				events: merged as unknown as Parameters<typeof closedPositionToRow>[1]['events'],
 			})
 			row.last_event_ts = nextLpEventCursor(merged, prev?.lastEventTs)
