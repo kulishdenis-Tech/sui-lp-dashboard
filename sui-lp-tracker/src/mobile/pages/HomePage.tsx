@@ -10,10 +10,8 @@ import type { ValueChangeAnalysis } from '@/pages/overviewLab/overviewMetrics'
 import { MoneyFlow } from '@/mobile/ui/MoneyFlow'
 import { useMobileOverview } from '@/mobile/model/useMobileOverview'
 import { formatOverviewAge, useServerOverview } from '@/mobile/model/useServerOverview'
-import {
-	PortfolioChart,
-	type PortfolioChartHandle,
-} from '@/components/portfolioHistory/PortfolioChart'
+import type { PortfolioChartHandle } from '@/components/portfolioHistory/PortfolioChart'
+import { PortfolioChartLazy } from '@/components/portfolioHistory/PortfolioChartLazy'
 import { ChartViewTabs } from '@/components/earnings/ChartViewTabs'
 import { useChartView } from '@/components/earnings/useChartView'
 import { EarningsDailyChart } from '@/components/earnings/EarningsDailyChart'
@@ -259,11 +257,12 @@ function AllocationBar({ wallet, lp, lending, hide }: { wallet: number; lp: numb
 	)
 }
 
-function Tile({ name, value }: { name: string; value: string }) {
+function Tile({ name, value, sub }: { name: string; value: string; sub?: string | null }) {
 	return (
 		<div className={`${card} px-3 py-2`}>
 			<p className="text-xs text-slate-400">{name}</p>
 			<p className="text-lg font-semibold tabular-nums text-slate-100">{value}</p>
+			{sub ? <p className="truncate text-[10px] tabular-nums text-slate-500">{sub}</p> : null}
 		</div>
 	)
 }
@@ -301,11 +300,11 @@ export function HomePage() {
 				wallet: serverOverview.walletUSD,
 				lp: serverOverview.lpUSD,
 				lending: serverOverview.lendingNetUSD,
-				unclaimed: serverOverview.unclaimedUSD ?? 0,
+				unclaimed: serverOverview.claimableUSD ?? serverOverview.unclaimedUSD ?? 0,
 			}
 		: localCached
 	const overviewAge = formatOverviewAge(serverOverview ? server.computedAt : null)
-	const unclaimedNow = m.kpis.unclaimedUSD
+	const unclaimedNow = m.claimable.total
 	useEffect(() => {
 		if (busy || !addrKey || !nwNow) return
 		const t: HomeTotals = {
@@ -404,7 +403,24 @@ export function HomePage() {
 					<Tile name="Wallet" value={money(nw?.walletAssetsUSD, hide, busyWallet, cached?.wallet ?? null)} />
 					<Tile name="LP value" value={money(nw?.openLpUSD, hide, busyLp, cached?.lp ?? null)} />
 					<Tile name="Net lending" value={money(nw?.netLendingUSD, hide, busyLending, cached?.lending ?? null)} />
-					<Tile name="Unclaimed" value={money(m.kpis.unclaimedUSD, hide, busyLp || busyLending, cached?.unclaimed ?? null)} />
+					<Tile
+						name="Unclaimed"
+						value={money(m.claimable.total, hide, busyLp || busyLending, cached?.unclaimed ?? null)}
+						sub={
+							hide || busyLp || busyLending
+								? null
+								: (
+										[
+											['LP', m.claimable.lp],
+											['Vault', m.claimable.vault],
+											['Lending', m.claimable.lending],
+										] as const
+									)
+										.filter(([, v]) => v >= 0.01)
+										.map(([k, v]) => `${k} ${formatUSDAdaptive(v)}`)
+										.join(' · ')
+						}
+					/>
 				</div>
 				<AllocationBar
 					wallet={nw?.walletAssetsUSD ?? cached?.wallet ?? 0}
@@ -513,7 +529,8 @@ export function HomePage() {
 					</div>
 				) : (
 					<div className={`${card} p-2`}>
-						<PortfolioChart
+						<PortfolioChartLazy
+							fallbackHeight={260}
 							ref={chartRef}
 							snapshots={m.history.snapshots}
 							range={m.history.range}

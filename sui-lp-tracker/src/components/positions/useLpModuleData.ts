@@ -109,6 +109,6 @@ export function useClosedPositionsLoader(
 		// Once per visit. Refresh also appends closes that landed after the list was built.
 		if (closedReconcileKey.current === address) return
 		closedReconcileKey.current = address
-		void loadClosedPositions(address, { reconcileOnly: true, refreshScan: true })
+		void loadClosedPositions(address, { reconcileOnly: true, refreshScan: true, source: 'server' })
 	}, [active, address, isLoadingClosed, closed.length, loadClosedPositions])
 }

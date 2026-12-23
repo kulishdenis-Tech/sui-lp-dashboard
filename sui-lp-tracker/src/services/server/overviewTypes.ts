@@ -34,6 +34,8 @@ export type WalletOverview = {
 	lpUSD: number
 	lendingNetUSD: number
 	unclaimedUSD: number | null
+	/** LP + vault + lending rewards that can be claimed now. */
+	claimableUSD?: number
 	ranges: OverviewRangeCounts
 	riskRows: OverviewRiskLite[]
 	/** Source ids that failed in this computation (e.g. navi, bluefin). */

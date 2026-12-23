@@ -1,3 +1,4 @@
+import { closedFeeBadge } from '@/components/positions/closedFeeBadge'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ClosedPosition } from '@/types'
@@ -60,12 +61,6 @@ const TIP_DURATION =
 const TIP_CLOSED =
 	'Date the position was closed on-chain (from PositionClosed / LiquidityRemoved event).' + SORT_HINT
 
-function formatPoolFeePct(fee: number): string {
-	if (!Number.isFinite(fee)) return '—'
-	const pct = fee * 100
-	return pct.toFixed(4).replace(/\.?0+$/, '')
-}
-
 function daysOpenRounded(days: number): number {
 	if (!Number.isFinite(days)) return 0
 	return Math.max(0, Math.round(days))
@@ -86,7 +81,7 @@ function formatClosedDate(sec: number): string {
 
 function ClosedPoolCell({ c }: { c: ClosedPosition }) {
 	const protocolUiLabel = c.protocol.charAt(0).toUpperCase() + c.protocol.slice(1)
-	const feeLabel = formatPoolFeePct(c.fee)
+	const feeLabel = closedFeeBadge(c)
 	const daysLabel = Number.isFinite(c.daysOpen) ? `${daysOpenRounded(c.daysOpen)}d` : '—'
 
 	return (
@@ -118,9 +113,11 @@ function ClosedPoolCell({ c }: { c: ClosedPosition }) {
 						{c.tokenA}/{c.tokenB}
 					</span>
 					<span className="inline-flex shrink-0 items-center gap-0.5">
-						<span className="rounded-md bg-slate-700/95 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-white/95">
-							{feeLabel}%
-						</span>
+						{feeLabel ? (
+							<span className="rounded-md bg-slate-700/95 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-white/95">
+								{feeLabel}
+							</span>
+						) : null}
 						{c.partialHistory ? (
 							<>
 								<span

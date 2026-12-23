@@ -1,7 +1,7 @@
 import type { VercelReq, VercelRes } from './_lib/httpRequest.js'
 import { q } from './_lib/httpRequest.js'
 import { isSupabaseConfigured } from './_lib/supabaseAdmin.js'
-import { ensureWatchedWallets } from './_lib/supabaseSnapshots.js'
+import { allowedWallets } from './_lib/supabaseSnapshots.js'
 import { isWatchWallet } from './_lib/watchWallets.js'
 import { insertVisitIfCooledDown, listRecentVisits } from './_lib/supabaseVisits.js'
 
@@ -55,7 +55,7 @@ async function handleGet(req: VercelReq, res: VercelRes): Promise<void> {
 		return
 	}
 
-	const allowed = new Set(await ensureWatchedWallets())
+	const allowed = await allowedWallets()
 	if (!isWatchWallet(viewer, allowed)) {
 		res.status(403).json({ error: 'viewer not on watchlist', visits: [] })
 		return

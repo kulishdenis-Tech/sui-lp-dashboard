@@ -23,7 +23,8 @@ import {
 import { formatUSD, formatUSDAdaptive } from '@/utils/formatting'
 import { isNativeSuiCoinType } from '@/utils/suiCoinType'
 import { coverageIsPartial, aggregateOpenMetrics } from '@/utils/aggregateOpenMetrics'
-import { isEmptyLpPosition } from '@/utils/lpLifecycle'
+import { claimableNow } from '@/utils/claimable'
+import { isCompensationCertificate, isEmptyLpPosition } from '@/utils/lpLifecycle'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
 import { positionValueUsdOrNull, unclaimedIncomeUsdOrNull } from '@/utils/positionDerivedMetrics'
@@ -55,11 +56,8 @@ import {
 	orderOverviewAttention,
 	staleAttentionLabel,
 } from '@/pages/overviewLab/overviewAttention'
-import {
-	PortfolioChart,
-	type ChartMode,
-	type PortfolioChartHandle,
-} from '@/components/portfolioHistory/PortfolioChart'
+import type { ChartMode, PortfolioChartHandle } from '@/components/portfolioHistory/PortfolioChart'
+import { PortfolioChartLazy } from '@/components/portfolioHistory/PortfolioChartLazy'
 import { EarningsDailyChart } from '@/components/earnings/EarningsDailyChart'
 import { ChartViewTabs } from '@/components/earnings/ChartViewTabs'
 import { useChartView } from '@/components/earnings/useChartView'
@@ -90,6 +88,17 @@ function protocolLabel(p: string): string {
 	if (p === 'mmt' || p === 'momentum') return 'Momentum'
 	if (p === 'turbos') return 'Turbos'
 	if (p === 'aftermath') return 'Aftermath'
+	if (p === 'current-multiply') return 'Current Multiply'
+	if (p === 'haedal-vault') return 'Haedal vault'
+	if (p === 'cetus-vault') return 'Cetus vault'
+	return p
+}
+
+/** Vaults borrow the brand icon of the protocol that runs them. */
+function protocolIconKey(p: string): string {
+	if (p === 'current-multiply') return 'current'
+	if (p === 'haedal-vault') return 'haedal'
+	if (p === 'cetus-vault') return 'cetus'
 	return p
 }
 
@@ -413,7 +422,7 @@ export function OverviewLabPage() {
 
 	// Inventory stubs (unsupported / staking) are not LP positions: keep them out of tables, counts and value coverage.
 	const openPositions = useMemo(
-		() => allOpenPositions.filter((p) => !isNonClmmInventoryPosition(p)),
+		() => allOpenPositions.filter((p) => !isNonClmmInventoryPosition(p) && !isCompensationCertificate(p)),
 		[allOpenPositions],
 	)
 
@@ -595,6 +604,7 @@ export function OverviewLabPage() {
 	/** Lending totals — sum only present snapshots; null when none loaded and not loading. */
 	const lendingSnaps = [lendingSnapshot, naviSnapshot, currentSnapshot, suilendSnapshot, scallopSnapshot]
 	const anyLendingLoaded = lendingSnaps.some((s) => s != null)
+	const claimable = claimableNow(kpis.unclaimedUSD, openPositions, lendingSnaps)
 
 	function sumLendingField(getter: (s: typeof lendingSnapshot) => number | null | undefined): number | null {
 		if (!anyLendingLoaded && !isLoadingLending) return null
@@ -862,7 +872,8 @@ export function OverviewLabPage() {
 							{histLoading && !histLoadedOnce ? (
 								<div className="h-[280px] animate-pulse rounded-lg bg-slate-800/35" />
 							) : (
-								<PortfolioChart
+								<PortfolioChartLazy
+									fallbackHeight={280}
 									ref={chartRef}
 									snapshots={snapshots}
 									range={range}
@@ -1013,11 +1024,15 @@ export function OverviewLabPage() {
 							</p>
 							<p className="overview-lab__money overview-lab__kpi-value mt-1 text-xl font-semibold text-slate-100">
 								<MetricValueWithPartial
-									value={money(kpis.unclaimedUSD, hideAmounts)}
+									value={money(claimable.total, hideAmounts)}
 									partial={coverageIsPartial(kpis.unclaimedCoverage)}
 									coverage={kpis.unclaimedCoverage}
-									tip="Current unclaimed fees and rewards — already in LP Value when complete."
+									tip="Everything you can claim now: LP fees and rewards, vault rewards, lending rewards."
 								/>
+							</p>
+							<p className="overview-lab__money mt-0.5 text-[11px] tabular-nums text-slate-500">
+								LP {money(claimable.lp, hideAmounts)} · Vault {money(claimable.vault, hideAmounts)} · Lending{' '}
+								{money(claimable.lending, hideAmounts)}
 							</p>
 						</div>
 						<div className="overview-lab__panel overview-lab__panel--quiet p-3">
@@ -1040,14 +1055,16 @@ export function OverviewLabPage() {
 						<p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-500">
 							Attention
 						</p>
-						{attention.length === 0 ? <p className="text-xs text-slate-500">No issues</p> : null}
+						{attention.length === 0 && !staleLine ? <p className="text-xs text-slate-500">No issues</p> : null}
 						<ul className="space-y-1">
 							{attention.map((item) => (
 								<li key={item.id} className={`overview-lab__attn-pill overview-lab__attn-pill--${item.severity}`}>
 									{item.title}
 								</li>
 							))}
-							<li className="overview-lab__attn-pill overview-lab__attn-pill--info">{staleLine}</li>
+							{staleLine ? (
+								<li className="overview-lab__attn-pill overview-lab__attn-pill--info">{staleLine}</li>
+							) : null}
 						</ul>
 					</div>
 				</div>
@@ -1066,7 +1083,7 @@ export function OverviewLabPage() {
 			<div className="overview-lab__enter overview-lab__enter--3 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 				<section className="overview-lab__panel overview-lab__panel--quiet min-w-0 space-y-2.5 p-4">
 					<p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-						LP by Protocol
+						LP &amp; Vaults by Protocol
 					</p>
 					{protocolAlloc.length === 0 ? (
 						<p className="text-xs text-slate-500">No active LP positions.</p>
@@ -1081,7 +1098,7 @@ export function OverviewLabPage() {
 									<li key={p.protocol} className="space-y-0.5">
 										<div className="flex items-center justify-between gap-2 text-xs">
 											<span className="inline-flex items-center gap-1.5 text-slate-300">
-												<ProtocolIcon protocol={p.protocol as OpenPosition['protocol']} size={12} />
+												<ProtocolIcon protocol={protocolIconKey(p.protocol)} size={12} />
 												{protocolLabel(p.protocol)}
 											</span>
 											<span className="overview-lab__money tabular-nums text-slate-400">

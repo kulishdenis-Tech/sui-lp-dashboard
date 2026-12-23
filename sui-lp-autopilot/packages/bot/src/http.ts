@@ -66,9 +66,24 @@ import {
 	principalOnlySupportForProtocol,
 	type AwAttemptClientOutcome,
 } from '@autopilot/engine'
+import { createStaleCache } from './staleCache.js'
 import { assertPositionOwnedBy, requireFullPositionId } from './awChainReads.js'
 
 const PORT = Number(process.env.API_PORT ?? 5191)
+
+/** Markets and the pool picker. Deposits read the chosen pool live, see `readMarket(protocol, poolId)`. */
+const poolLists = createStaleCache<Awaited<ReturnType<typeof readMarket>>>({
+	freshMs: 45_000,
+	maxMs: 15 * 60_000,
+})
+
+function readMarket(protocol: ReturnType<typeof parseProtocol>, poolId: string | null) {
+	const provider = getProvider(protocol)
+	return Promise.all([
+		poolId ? provider.readPool(poolId).then((p) => [p]) : provider.listPools(4),
+		fetchMarketUsdcPerSui(),
+	])
+}
 
 function allowOrigin(req: IncomingMessage): string {
 	const origin = req.headers.origin
@@ -240,11 +255,12 @@ export function startApi(opts?: {
 			if (req.method === 'GET' && url.pathname === '/api/market') {
 				const poolId = url.searchParams.get('poolId')
 				const protocol = parseProtocol(url.searchParams.get('protocol'))
-				const provider = getProvider(protocol)
-				const [pools, market] = await Promise.all([
-					poolId ? provider.readPool(poolId).then((p) => [p]) : provider.listPools(4),
-					fetchMarketUsdcPerSui(),
-				])
+				const {
+					value: [pools, market],
+					ageMs,
+				} = poolId
+					? { value: await readMarket(protocol, poolId), ageMs: 0 }
+					: await poolLists.get(protocol, () => readMarket(protocol, null), ([rows]) => rows.length > 0)
 				send(req, res, 200, {
 					protocol,
 					source:
@@ -256,6 +272,7 @@ export function startApi(opts?: {
 					pools,
 					marketPriceUsdcPerSui: market?.priceUsdcPerSui ?? null,
 					marketPriceSource: market?.source ?? null,
+					ageMs,
 					simulated: false,
 				})
 				return

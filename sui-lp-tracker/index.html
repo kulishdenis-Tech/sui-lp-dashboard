@@ -46,12 +46,27 @@
         } catch (_) {}
       })()
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400..700;1,400..700&family=Syne:wght@400..800&display=swap"
-      rel="stylesheet"
-    />
+    <script>
+      /* Early state: ask for the wallet's data while the code is still downloading (src/store/earlyState.ts). */
+      ;(function () {
+        try {
+          var w = (localStorage.getItem('sui_lp_manual_address_v1') || localStorage.getItem('suilp.lastWallet') || '')
+            .trim()
+            .toLowerCase()
+          if (!/^0x[0-9a-f]{64}$/.test(w)) return
+          window.__suilpEarly = {
+            wallet: w,
+            at: Date.now(),
+            res: fetch('/api/portfolio-state?wallet=' + w).then(
+              function (r) { return r.ok ? r : null },
+              function () { return null },
+            ),
+          }
+        } catch (_) {}
+      })()
+    </script>
+    <link rel="preload" href="/src/assets/fonts/syne-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/assets/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       html,
       body {

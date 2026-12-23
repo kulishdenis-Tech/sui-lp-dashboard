@@ -49,6 +49,7 @@ import {
 	getHaedalLendingVaultPositions,
 	getCurrentMultiplyVaultPositions,
 	enrichAllCetusOpenPositions,
+	readNewPositionHistory,
 	enrichHaedalVaultPositions,
 	getTurbosPositions,
 	scanTurbosPositionEvents,
@@ -59,10 +60,14 @@ import {
 	getClosedPositions,
 } from '@/store/appStoreLoaders'
 import {
-	fetchServerPortfolioState,
+	fetchSharedServerState,
 	loadPortfolioState,
 	savePortfolioState,
+	serverStateIsFresh,
+	type PortfolioStateSnapshot,
 } from '@/store/portfolioStateCache'
+import { rememberWallet } from '@/store/earlyState'
+import { mergeServerPositions, positionsMissingHistory } from '@/store/serverStateMerge'
 import { classifyAllBalances, sumVisibleWalletUSD } from '@/services/tokenClassifier'
 import { TURBOS_ENRICH_CONCURRENCY } from '@/utils/constants'
 import { mapPool } from '@/utils/concurrency'
@@ -124,9 +129,13 @@ interface AppState {
 	isLoadingClosed: boolean
 	/** Закриті ще не запитувались (lazy) або йдуть у фоні. */
 	closedCountPending: boolean
+	/** Why the closed list may miss old positions (null: complete). Separate from the open inventory. */
+	closedScanReason: string | null
 	isLoadingPositions: boolean
 	/** Last successful LP open-positions settle (ms). */
 	positionsLastUpdated: number | null
+	/** Where the rows on screen came from: the server worker's state or a scan in this browser. */
+	portfolioSource: 'server' | 'live' | null
 	/** Repeat Refresh / auto-refresh while previous rows stay on screen. */
 	isRefreshing: boolean
 	positionsError: string | null
@@ -156,7 +165,7 @@ interface AppState {
 	/** Завантажити закриті LP (вкладка Closed або eager load). */
 	loadClosedPositions: (
 		address: string,
-		options?: { forceRefresh?: boolean; reconcileOnly?: boolean; refreshScan?: boolean },
+		options?: { forceRefresh?: boolean; reconcileOnly?: boolean; refreshScan?: boolean; source?: 'server' },
 	) => Promise<void>
 	setActiveTab: (t: AppTab | LegacyAppTab) => void
 	setProtocolFilter: (f: string) => void
@@ -225,9 +234,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 	closedPositions: [],
 	isLoadingClosed: false,
 	closedCountPending: false,
+	closedScanReason: null,
 	isLoadingPositions: false,
 	positionsLastUpdated: null,
 	isRefreshing: false,
+	portfolioSource: null,
 	positionsError: null,
 	lastLoadError: null,
 	lendingSnapshot: null,
@@ -344,6 +355,24 @@ export const useAppStore = create<AppState>((set, get) => ({
 				throw new Error('portfolioLpSources registry missing cetus-dlmm')
 			}
 			if (!shouldApplyPortfolioLoad(get, address)) return
+			rememberWallet(address)
+
+			// The worker reads the same data every ~90 s next to a fast RPC. Use it unless the user asked for a
+			// live read (Refresh, after a transaction) or it is missing, old or partial.
+			if (options?.forceRefreshPrices !== true && options?.forceRescanLpHistory !== true) {
+				const hasRows = _openPositionsAddress === address && get().netWorth != null
+				set(
+					hasRows
+						? { isRefreshing: true }
+						: { isLoadingBalances: true, isLoadingPositions: true, isLoadingLending: true },
+				)
+				const state = await fetchSharedServerState(address).catch(() => null)
+				if (!shouldApplyPortfolioLoad(get, address)) return
+				if (state && serverStateIsFresh(state)) {
+					applyServerState(address, state)
+					return
+				}
+			}
 
 			const toMsg = (e: unknown) => (e instanceof Error ? e.message : 'Request failed')
 			const myGen = ++_portfolioLoadGen
@@ -366,10 +395,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 			}
 			const nextWallet = walletStatusOnLoadStart(keepExisting, prevWallet)
 			set({
-				isLoadingBalances: keepExisting ? get().isLoadingBalances : true,
+				isLoadingBalances: keepExisting ? false : true,
 				isLoadingPositions: true,
 				isRefreshing: keepExisting,
-				isLoadingLending: keepExisting ? get().isLoadingLending : true,
+				portfolioSource: 'live',
+				isLoadingLending: keepExisting ? false : true,
 				...(keepExisting
 					? {}
 					: {
@@ -1138,6 +1168,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 			const myClosedGen = ++_closedLoadGen
 			const isStaleClosed = () =>
 				myClosedGen !== _closedLoadGen || !shouldApplyPortfolioLoad(get, address)
+			// The server scans closes every 15 min; its list also carries corrected older rows.
+			if (options?.source === 'server' && (await applyServerClosed(address, isStaleClosed))) return
 			try {
 				invalidateCetusEventCache(address)
 				await ensureLpWalletScanSession(address, {
@@ -1148,11 +1180,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 				const live = await fetchClosedFromAdapters(address)
 				if (isStaleClosed()) return
 				if (live.incomplete) {
-					set((st) => ({
-						lpInventoryIncomplete: true,
-						lpInventoryIncompleteReason:
-							st.lpInventoryIncompleteReason ?? live.reason ?? 'closed_scan_incomplete',
-					}))
+					set((st) => ({ closedScanReason: st.closedScanReason ?? live.reason ?? 'closed_scan_incomplete' }))
 				}
 				const fresh = live.positions.filter((p) => !knownIds.has(p.id.toLowerCase()))
 				if (fresh.length === 0) return
@@ -1163,11 +1191,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 				})
 				if (isStaleClosed()) return
 				if (added.incomplete) {
-					set((st) => ({
-						lpInventoryIncomplete: true,
-						lpInventoryIncompleteReason:
-							st.lpInventoryIncompleteReason ?? added.reason ?? 'closed_scan_incomplete',
-					}))
+					set((st) => ({ closedScanReason: st.closedScanReason ?? added.reason ?? 'closed_scan_incomplete' }))
 				}
 				const current = get().closedPositions
 				const keptEvents: Record<string, PositionEvent[]> = {}
@@ -1236,67 +1260,18 @@ export const useAppStore = create<AppState>((set, get) => ({
 				if (isStaleClosed()) return
 				if (snap && snap.positions.length > 0) {
 					applyClosed(snap.positions, snap.eventsById ?? {}, false)
-					// Snapshot is instant but frozen until Force rescan. A position closed
-					// after the last save (Cetus burns the NFT) never appears. Reconcile
-					// in the background and only append ids the snapshot does not have.
-					const knownIds = new Set(snap.positions.map((p) => p.id.toLowerCase()))
-					void (async () => {
-						try {
-							await ensureLpWalletScanSession(address, { forceRefresh: false })
-							const live = await fetchClosedFromAdapters(address)
-							if (isStaleClosed()) return
-							if (live.incomplete) {
-								set((st) => ({
-									lpInventoryIncomplete: true,
-									lpInventoryIncompleteReason:
-										st.lpInventoryIncompleteReason ?? live.reason ?? 'closed_scan_incomplete',
-								}))
-							}
-							const fresh = live.positions.filter((p) => !knownIds.has(p.id.toLowerCase()))
-							if (fresh.length === 0) return
-							const added = await getClosedPositions(address, {
-								prefetched: fresh,
-								prefetchedIncomplete: live.incomplete,
-								prefetchedReason: live.reason,
-							})
-							if (isStaleClosed()) return
-							if (added.incomplete) {
-								set((st) => ({
-									lpInventoryIncomplete: true,
-									lpInventoryIncompleteReason:
-										st.lpInventoryIncompleteReason ?? added.reason ?? 'closed_scan_incomplete',
-								}))
-							}
-							const merged = mergeNewClosed(snap.positions, added.positions)
-							applyClosed(merged, { ...(snap.eventsById ?? {}), ...eventsFromClosed(added.positions) }, true)
-						} catch (e) {
-							 
-							console.warn('[loadClosedPositions] reconcile failed', e)
-						}
-					})()
+					// The Closed screen then reconciles with the server list (see useClosedPositionsLoader).
 					return
 				}
 
-				// Watchlist hydrate (no IDB yet).
-				const server = await fetchServerLpHistory(address, 'closed').catch(() => null)
-				if (isStaleClosed()) return
-				if (server && server.positions.length > 0) {
-					const closed = serverHistoryToClosedPositions(server.positions)
-					const closedEventsMap = serverHistoryToEventsMap(server.positions)
-					applyClosed(closed, closedEventsMap, true)
-					return
-				}
+				if (await applyServerClosed(address, isStaleClosed)) return
 			}
 
 			await ensureLpWalletScanSession(address, { forceRefresh })
 			const closed = await getClosedPositions(address)
 			if (isStaleClosed()) return
 			if (closed.incomplete) {
-				set((st) => ({
-					lpInventoryIncomplete: true,
-					lpInventoryIncompleteReason:
-						st.lpInventoryIncompleteReason ?? closed.reason ?? 'closed_scan_incomplete',
-				}))
+				set((st) => ({ closedScanReason: st.closedScanReason ?? closed.reason ?? 'closed_scan_incomplete' }))
 			}
 			const closedEventsMap = eventsFromClosed(closed.positions)
 			applyClosed(closed.positions, closedEventsMap, true)
@@ -1313,6 +1288,131 @@ export const useAppStore = create<AppState>((set, get) => ({
 	},
 }))
 
+/** Closed rows from the server's history sync. False: it has none for this wallet or cannot be reached. */
+async function applyServerClosed(address: string, isStale: () => boolean): Promise<boolean> {
+	const server = await fetchServerLpHistory(address, 'closed').catch(() => null)
+	if (isStale()) return true
+	if (!server || server.positions.length === 0) return false
+	const rows = serverHistoryToClosedPositions(server.positions)
+	const events = serverHistoryToEventsMap(server.positions)
+	const known = new Set(rows.map((p) => p.id.toLowerCase()))
+	// Closed minutes ago in this browser and not in the server's list yet.
+	const cur = _closedPositionsAddress === address ? useAppStore.getState().closedPositions : []
+	const localOnly = cur.filter((p) => !known.has(p.id.toLowerCase()))
+	const merged = [...rows, ...localOnly].sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
+	const all = { ...eventsFromClosed(localOnly), ...events }
+	_closedPositionsAddress = address
+	useAppStore.setState((st) => ({
+		closedPositions: merged,
+		isLoadingClosed: false,
+		closedCountPending: false,
+		closedScanReason: null,
+		positionEvents: { ...st.positionEvents, ...all },
+	}))
+	void saveClosedPositionsSnapshot(address, merged, all)
+	return true
+}
+
+/** Positions whose history was looked for on chain, so a poll does not repeat a scan that found nothing. */
+const _historyTriedAt = new Map<string, number>()
+const HISTORY_RETRY_MS = 15 * 60_000
+const WORKER_CYCLE_MS = 60_000
+
+/** Show the worker's state. Keeps newer rows when this browser scanned the chain after the worker did. */
+function applyServerState(address: string, state: PortfolioStateSnapshot): void {
+	const cur = useAppStore.getState()
+	const done = {
+		isLoadingBalances: false,
+		isLoadingPositions: false,
+		isLoadingLending: false,
+		isRefreshing: false,
+	}
+	const sameWallet = _openPositionsAddress === address
+	const shownAt = sameWallet && cur.netWorth != null ? cur.positionsLastUpdated : null
+	// The worker stamps its state when a cycle ends. After a live read (often right after a transaction)
+	// wait for a cycle that also began later, or the old position would come back for a minute.
+	const lead = cur.portfolioSource === 'live' ? WORKER_CYCLE_MS : 0
+	if (shownAt != null && (state.positionsLastUpdated ?? 0) <= shownAt + lead) {
+		// Rows restored from the local cache start as "stale"; they are as new as the server's.
+		useAppStore.setState({
+			...done,
+			portfolioSource: cur.portfolioSource ?? 'server',
+			...(cur.walletBalancesError ? {} : { walletBalancesStatus: 'ok' as WalletBalancesStatus }),
+		})
+		if (cur.portfolioSource !== 'live') void fillMissingHistory(address, positionsMissingHistory(cur.openPositions))
+		return
+	}
+	// Results of an older background enrichment must not land on top of this state.
+	_portfolioLoadGen++
+	const { positions, events } = mergeServerPositions({
+		server: state.openPositions,
+		serverEvents: state.eventsById ?? {},
+		local: sameWallet ? cur.openPositions : [],
+		localEvents: sameWallet ? cur.positionEvents : {},
+	})
+	if (!sameWallet) _closedPositionsAddress = null
+	_openPositionsAddress = address
+	useAppStore.setState((st) => ({
+		...done,
+		portfolioSource: 'server' as const,
+		tokenBalances: state.tokenBalances,
+		balancesLastUpdated: state.balancesLastUpdated,
+		walletBalancesStatus: 'ok' as WalletBalancesStatus,
+		walletBalancesError: null,
+		openPositions: positions,
+		positionsLastUpdated: state.positionsLastUpdated,
+		positionsError: null,
+		lendingSnapshot: state.lendingSnapshot,
+		naviSnapshot: state.naviSnapshot,
+		currentSnapshot: state.currentSnapshot,
+		suilendSnapshot: state.suilendSnapshot,
+		scallopSnapshot: state.scallopSnapshot,
+		lendingLastUpdated: state.lendingLastUpdated,
+		lendingError: null,
+		lastLoadError: null,
+		netWorth: state.netWorth,
+		lpInventoryIncomplete: state.lpInventoryIncomplete,
+		lpInventoryIncompleteReason: state.lpInventoryIncompleteReason,
+		loadingEvents: {},
+		positionEvents: { ...(sameWallet ? st.positionEvents : {}), ...events },
+		...(sameWallet ? {} : { closedPositions: [] as ClosedPosition[], isLoadingClosed: false, closedCountPending: true }),
+	}))
+	void fillMissingHistory(address, positionsMissingHistory(positions))
+}
+
+/** A position opened minutes ago is not in the stored history yet: read its events from the chain, once. */
+async function fillMissingHistory(address: string, missing: OpenPosition[]): Promise<void> {
+	const now = Date.now()
+	const todo = missing.filter(
+		(p) => ['cetus', 'bluefin', 'momentum'].includes(p.protocol) && now - (_historyTriedAt.get(p.id) ?? 0) > HISTORY_RETRY_MS,
+	)
+	if (todo.length === 0) return
+	for (const p of todo) _historyTriedAt.set(p.id, now)
+	const mark = (on: boolean) =>
+		useAppStore.setState((st) => {
+			const next = { ...st.loadingEvents }
+			for (const p of todo) {
+				if (on) next[p.id] = true
+				else delete next[p.id]
+			}
+			return { loadingEvents: next }
+		})
+	mark(true)
+	try {
+		const rows = await readNewPositionHistory(address, todo)
+		if (_openPositionsAddress !== address) return
+		const byId = new Map(rows.map((r) => [r.id, r]))
+		useAppStore.setState((st) => ({
+			openPositions: st.openPositions.map((p) => ({ ...p, ...(byId.get(p.id)?.merged ?? {}) })),
+			positionEvents: { ...st.positionEvents, ...Object.fromEntries(rows.map((r) => [r.id, r.events])) },
+		}))
+	} catch (e) {
+		console.warn('[history] chain read for new positions failed', e)
+	} finally {
+		mark(false)
+	}
+}
+
 /**
  * Instant open: paint the last saved portfolio state for this wallet before the
  * network answers. Only applies to an empty store; loadAll() then sees
@@ -1324,7 +1424,7 @@ export async function hydratePortfolioFromCache(address: string): Promise<boolea
 		st.openPositions.length > 0 || st.tokenBalances.length > 0 || st.netWorth != null
 	if (hasData || _openPositionsAddress === address) return false
 	// Local cache first (has Bluefin/Cetus enrichment); else the server worker's last state (new device).
-	const snap = (await loadPortfolioState(address)) ?? (await fetchServerPortfolioState(address))
+	const snap = (await loadPortfolioState(address)) ?? (await fetchSharedServerState(address))
 	if (!snap) return false
 	// A load may have started / filled the store while IDB was reading.
 	const cur = useAppStore.getState()
@@ -1348,6 +1448,7 @@ export async function hydratePortfolioFromCache(address: string): Promise<boolea
 		netWorth: snap.netWorth,
 		lpInventoryIncomplete: snap.lpInventoryIncomplete,
 		lpInventoryIncompleteReason: snap.lpInventoryIncompleteReason,
+		positionEvents: snap.eventsById ?? {},
 	})
 	return true
 }
@@ -1380,6 +1481,9 @@ function startPortfolioStatePersistence(): void {
 				netWorth: s.netWorth,
 				lpInventoryIncomplete: s.lpInventoryIncomplete,
 				lpInventoryIncompleteReason: s.lpInventoryIncompleteReason,
+				eventsById: Object.fromEntries(
+					s.openPositions.flatMap((p) => (s.positionEvents[p.id]?.length ? [[p.id, s.positionEvents[p.id]!]] : [])),
+				),
 			})
 		}, 1500)
 	})

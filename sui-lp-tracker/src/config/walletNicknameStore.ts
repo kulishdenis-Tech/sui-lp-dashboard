@@ -36,9 +36,10 @@ function ensureLoaded(): void {
 	if (started || typeof window === 'undefined') return
 	started = true
 	void refreshWalletNicknames()
+	// Names change by hand in Settings, a few times a year: returning to the tab also refreshes them.
 	window.setInterval(() => {
 		if (document.visibilityState === 'visible') void refreshWalletNicknames()
-	}, 8000)
+	}, 5 * 60_000)
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'visible') void refreshWalletNicknames()
 	})

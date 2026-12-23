@@ -6,7 +6,8 @@ import type { OpenPosition } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { TooltipIconButton } from '@/components/ui/Tooltip'
 import { isEmptyLpPosition } from '@/utils/lpLifecycle'
-import { PreviewDrawer } from './PreviewDrawer'
+import { PreviewDrawer } from './PreviewDrawerLazy'
+import { prefetchPreviewDrawer } from './prefetchPreviewDrawer'
 import { manageActionsForPosition, type ManageActionId } from './manageProtocol'
 import {
 	autopilotProtocol,
@@ -207,7 +208,10 @@ export function CetusManageMenu({ position }: { position: OpenPosition }) {
 				title={manageTitle}
 				aria-haspopup="menu"
 				aria-expanded={open}
-				onClick={() => setOpen((v) => !v)}
+				onClick={() => {
+					prefetchPreviewDrawer()
+					setOpen((v) => !v)
+				}}
 			>
 				Manage ▾
 			</Button>

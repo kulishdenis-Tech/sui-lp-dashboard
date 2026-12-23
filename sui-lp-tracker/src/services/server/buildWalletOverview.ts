@@ -22,6 +22,7 @@ import { shortAddress } from '@/utils/formatting'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
 import type { OverviewWalletBook } from '@/pages/overviewLab/overviewRisk'
 import type { LendingSnapshot, OpenPosition } from '@/types'
+import { claimableNow } from '@/utils/claimable'
 import { finiteUsd } from '@/utils/finiteUsd'
 
 installPriceCacheDisk()
@@ -150,6 +151,17 @@ export async function buildWalletOverview(
 		lpUSD,
 		lendingNetUSD: snap ? finiteUsd(snap.lendingNetUSD) : 0,
 		unclaimedUSD: openMetrics.totalUnclaimedUsd,
+		...(full.raw
+			? {
+					claimableUSD: claimableNow(openMetrics.totalUnclaimedUsd, positions, [
+						full.raw.lending,
+						full.raw.navi,
+						full.raw.current,
+						full.raw.suilend,
+						full.raw.scallop,
+					]).total,
+				}
+			: {}),
 		ranges: {
 			in: counts.in,
 			near: counts.near,

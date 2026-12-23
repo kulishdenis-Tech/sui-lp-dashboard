@@ -263,12 +263,12 @@ export function orderOverviewAttention(items: readonly AttentionItem[]): Attenti
 	)
 }
 
-/** Grey footer. Sources that are stale or failed; "none" when every source is fresh. */
-export function staleAttentionLabel(sources: readonly { status: string; label: string }[]): string {
+/** Grey footer: sources that are stale or failed. Null when everything is fresh, so nothing is shown. */
+export function staleAttentionLabel(sources: readonly { status: string; label: string }[]): string | null {
 	const names = sources
 		.filter((source) => source.status === 'stale' || source.status === 'error')
 		.map((source) => source.label)
-	return names.length === 0 ? 'STALE · none' : `STALE · ${names.join(', ')}`
+	return names.length === 0 ? null : `STALE · ${names.join(', ')}`
 }
 
 export function mergeAttentionItems(...groups: AttentionItem[][]): AttentionItem[] {

@@ -1,12 +1,11 @@
+import { healthFactorColorClass, lendingHealthFactorThresholds } from '@/config/lendingHealthFactorThresholds'
 import { formatUSD } from '@/utils/formatting'
 import type { LendingSnapshot } from '@/types'
 
 /** Чисті хелпери Lending — спільні для десктопного та мобільного екранів. */
-export function hfColor(hf: number) {
-	if (hf <= 0) return 'text-slate-500'
-	if (hf >= 2) return 'text-emerald-400'
-	if (hf >= 1.3) return 'text-yellow-400'
-	return 'text-red-400'
+/** Same bands as Overview and the Telegram alerts: 1.30 on Current was green there and yellow here. */
+export function hfColor(hf: number, protocol: string) {
+	return healthFactorColorClass(hf, lendingHealthFactorThresholds(protocol))
 }
 
 export function supplyLiqPriceClass(currentPrice: number, liqPrice: number): string {

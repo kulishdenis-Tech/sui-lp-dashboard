@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignCandlesToRange, normalizeCandles } from './positionRangeChartData'
+import { alignCandlesToRange, normalizeCandles, axisDecimals } from './positionRangeChartData'
 
 const row = (time: number, close: number, high = close, low = close) => ({
 	time,
@@ -32,4 +32,15 @@ describe('positionRangeChartData', () => {
 		expect(r.candles[1].high).toBeCloseTo(1 / 1.9)
 		expect(r.candles[1].low).toBeCloseTo(1 / 2.5)
 	})
+})
+
+describe('axisDecimals', () => {
+	it.each([
+		[3500, 2],
+		[1.8, 3],
+		[0.0119, 5],
+		[0.00000123, 9],
+		[0, 2],
+		[Number.NaN, 2],
+	])('%d → %i', (price, digits) => expect(axisDecimals(price)).toBe(digits))
 })

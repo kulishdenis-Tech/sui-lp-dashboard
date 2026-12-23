@@ -43,6 +43,9 @@ function storeSlice() {
 }
 
 async function persistSnapshot(snap: PortfolioSnapshot, addr: string) {
+	// Only a chain read in this browser is a new measurement. Server rows are already stored by the server's
+	// own timer, and rows restored from the local cache may be hours old.
+	if (useAppStore.getState().portfolioSource !== 'live') return
 	const recent = sanitizePortfolioSnapshots(await getSnapshots(addr))
 	const reason = snapshotSkipReason(snap, recent)
 	if (reason) {
@@ -59,6 +62,7 @@ export function usePortfolioSnapshotWriter() {
 	const isLoadingPositions = useAppStore((s) => s.isLoadingPositions)
 	const isLoadingLending = useAppStore((s) => s.isLoadingLending)
 	const isLoadingBalances = useAppStore((s) => s.isLoadingBalances)
+	const isLive = useAppStore((s) => s.portfolioSource === 'live')
 	const manualViewAddress = useAppStore((s) => s.manualViewAddress)
 	const account = useCurrentAccount()
 	const walletAddr = getEffectiveWalletAddress(manualViewAddress, account?.address ?? null)
@@ -77,7 +81,7 @@ export function usePortfolioSnapshotWriter() {
 
 	// On-load save when sources finish loading
 	useEffect(() => {
-		if (!isAllLoaded || !walletAddr) return
+		if (!isAllLoaded || !isLive || !walletAddr) return
 		const hourBucket = currentHourBucket()
 		const bucketKey = `${walletAddr}|${hourBucket}`
 		if (lastOnLoadBucketRef.current === bucketKey) return
@@ -91,7 +95,7 @@ export function usePortfolioSnapshotWriter() {
 			prunedRef.current = walletAddr
 			pruneOldSnapshots(walletAddr, Date.now() - PRUNE_AFTER_MS).catch(console.error)
 		}
-	}, [isAllLoaded, netWorth, walletAddr])
+	}, [isAllLoaded, isLive, netWorth, walletAddr])
 
 	// Scheduled boundary saves
 	useEffect(() => {

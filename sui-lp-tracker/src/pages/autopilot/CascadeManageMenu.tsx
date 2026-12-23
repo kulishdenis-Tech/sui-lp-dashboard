@@ -5,7 +5,8 @@ import { useWalletAuth } from '@/hooks/useWalletAuth'
 import type { OpenPosition } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { TooltipIconButton } from '@/components/ui/Tooltip'
-import { PreviewDrawer } from './PreviewDrawer'
+import { PreviewDrawer } from './PreviewDrawerLazy'
+import { prefetchPreviewDrawer } from './prefetchPreviewDrawer'
 import {
 	cascadeMembershipTrusted,
 	confirmCascadeMembership,
@@ -272,6 +273,7 @@ export function CascadeManageMenu({
 				aria-expanded={open}
 				onClick={() => {
 					setPlanError(null)
+					prefetchPreviewDrawer()
 					setOpen((v) => !v)
 				}}
 			>

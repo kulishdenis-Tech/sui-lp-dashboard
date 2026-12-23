@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
 /* Уникає горизонтального «страхування» через появу/зникання полоси прокрутки при ховері тултіпів тощо */
 html {
@@ -7,6 +8,14 @@ html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 	-webkit-tap-highlight-color: transparent;
+}
+
+/* JetBrains Mono joins ">-" into an arrow: ">-$0.01" was unreadable. */
+.font-mono,
+.tabular-money,
+code,
+pre {
+	font-variant-ligatures: none;
 }
 
 /* Wallet connect modal (dapp-kit web component). Variables inherit into its shadow root. */

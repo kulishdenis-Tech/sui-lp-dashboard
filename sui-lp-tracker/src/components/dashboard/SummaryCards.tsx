@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store/appStore'
 import { formatUSD } from '@/utils/formatting'
+import { isEmptyLpPosition } from '@/utils/lpLifecycle'
+import { isNonClmmInventoryPosition } from '@/utils/unsupportedLp'
 import { SummaryMetricCard } from '@/components/ui/SummaryMetricCard'
 
 /** Matches `computeNetWorth` (`totalNetUSD`). */
@@ -8,12 +10,15 @@ const TOTAL_VALUE_TOOLTIP =
 
 const WALLET_TOOLTIP = 'Sum of priced wallet tokens on-chain. Includes Scallop sCoins / deposits counted in wallet.'
 const LP_POSITIONS_TOOLTIP =
-	'Sum of all open LP position values (liquidity + unclaimed fees and rewards at spot).'
+	'Sum of all open LP and vault values (liquidity + unclaimed fees and rewards at spot). The number counts funded positions; empty ones are not included.'
 const NET_LENDING_TOOLTIP = 'Net lending position: total supplied collateral minus total borrowed (AlphaLend / Bluefin Lend).'
 
 export function SummaryCards() {
 	const netWorth = useAppStore((s) => s.netWorth)
-	const openN = useAppStore((s) => s.openPositions.length)
+	/** Funded positions and vaults: what the value on this card is made of. */
+	const openN = useAppStore(
+		(s) => s.openPositions.filter((p) => !isNonClmmInventoryPosition(p) && !isEmptyLpPosition(p)).length,
+	)
 	const isRefreshing = useAppStore(
 		(s) => s.isLoadingBalances || s.isLoadingPositions || s.isLoadingLending,
 	)

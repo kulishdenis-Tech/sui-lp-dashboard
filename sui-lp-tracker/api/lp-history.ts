@@ -1,7 +1,7 @@
 import type { VercelReq, VercelRes } from './_lib/httpRequest.js'
 import { q } from './_lib/httpRequest.js'
 import { isSupabaseConfigured } from './_lib/supabaseAdmin.js'
-import { ensureWatchedWallets } from './_lib/supabaseSnapshots.js'
+import { allowedWallets } from './_lib/supabaseSnapshots.js'
 import { getLpHistoryForWallet, type LpHistoryStatus } from './_lib/supabaseLpHistory.js'
 import { isWatchWallet } from './_lib/watchWallets.js'
 
@@ -33,7 +33,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 		statusRaw === 'open' || statusRaw === 'closed' ? statusRaw : 'all'
 
 	try {
-		const allowed = new Set(await ensureWatchedWallets())
+		const allowed = await allowedWallets()
 		if (!isWatchWallet(wallet, allowed)) {
 			res.status(403).json({ error: 'wallet not on watchlist', positions: [] })
 			return

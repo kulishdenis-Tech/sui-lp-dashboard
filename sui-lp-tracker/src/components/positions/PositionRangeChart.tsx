@@ -10,7 +10,7 @@ import type { PoolCandleTimeframeId } from '@/lib/geckoPoolOhlcvCore'
 import { loadPoolCandlesForChart } from '@/services/poolCandlesClient'
 import { GECKO_NETWORK } from '@/utils/constants'
 import { LpRangeBandPrimitive } from '@/components/positions/LpChartRangeBandPrimitive'
-import { alignCandlesToRange, normalizeCandles } from '@/components/positions/positionRangeChartData'
+import { alignCandlesToRange, axisDecimals, normalizeCandles } from '@/components/positions/positionRangeChartData'
 
 const TIMEFRAMES: PoolCandleTimeframeId[] = ['15m', '1h', '4h', '1d']
 
@@ -47,6 +47,7 @@ export function PositionRangeChart({
 		if (!el) return
 		let cancelled = false
 		setStatus('loading')
+		const decimals = axisDecimals(priceMin)
 
 		const chart = createChart(el, {
 			width: Math.max(el.clientWidth, 280),
@@ -75,6 +76,7 @@ export function PositionRangeChart({
 			wickUpColor: '#34d399',
 			wickDownColor: '#f87171',
 			priceLineVisible: false,
+			priceFormat: { type: 'price', precision: decimals, minMove: 1 / 10 ** decimals },
 			// Keep both bounds on screen even when candles stay inside a narrow slice of the range.
 			autoscaleInfoProvider: (
 				original: () => {

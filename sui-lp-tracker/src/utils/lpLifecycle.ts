@@ -41,6 +41,16 @@ export function isEmptyLpPosition(
 	return p.lifecycleStatus === 'empty'
 }
 
+/**
+ * Cetus recovery certificate (May 2025 incident): emptied by Cetus, stays in the wallet and cannot be
+ * burned. It is listed under Closed, so it is not an "empty position" the user could act on.
+ */
+export function isCompensationCertificate(
+	p: Pick<OpenPosition, 'protocol' | 'cetusCloseLocked' | 'liquidity' | 'lifecycleStatus'>,
+): boolean {
+	return p.protocol === 'cetus' && p.cetusCloseLocked === true && isEmptyLpPosition(p)
+}
+
 export function resolveLifecycleStatus(liquidity: string): 'active' | 'empty' | 'unknown' {
 	const s = liquidityRawState(liquidity)
 	if (s === 'zero') return 'empty'

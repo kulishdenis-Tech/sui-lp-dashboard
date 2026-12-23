@@ -15,6 +15,8 @@ import { localSnapshotWriterPlugin } from './vite-plugin-local-snapshot-writer'
 import { lpCandlesApiPlugin } from './vite-plugin-lp-candles'
 import { okxProxyApiPlugin } from './vite-plugin-okx-proxy'
 import { poolQuoteApiPlugin } from './vite-plugin-pool-quote'
+import { routePreloadPlugin } from './vite-plugin-route-preload'
+import { shellChunk } from './vite-plugin-shell-chunk'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -132,6 +134,8 @@ const extHttpsAgent = new https.Agent({
 
 /** Примітка CSP: вкладені графіки GeckoTerminal iframe з `PositionPoolChart` потребують `frame-src https://www.geckoterminal.com` (+ CDN за потреби у prod). */
 
+const shell = shellChunk()
+
 export default defineConfig({
 	define: appVersionDefines,
 	plugins: [
@@ -147,6 +151,8 @@ export default defineConfig({
 		analyticsApiPlugin(),
 		localSnapshotWriterPlugin(),
 		apiStubPlugin(),
+		shell.plugin,
+		routePreloadPlugin(),
 		tailscaleDevUrlPlugin(DEV_PORT),
 	],
 	resolve: {
@@ -190,54 +196,24 @@ export default defineConfig({
 	build: {
 		chunkSizeWarningLimit: 900,
 		/**
-		 * Do not modulepreload protocol SDKs / appStore async graph on first paint.
-		 * Vite would otherwise preload every `__vite__mapDeps` target of `import('./appStore')`
-		 * (aftermath, suilend, alphalend, lib, …) and undo code-splitting.
+		 * Only name what the very first paint needs. Protocol SDKs (Aftermath, AlphaLend, Momentum, Suilend…)
+		 * are reached by `import()` alone, so Rolldown splits them by itself. Naming them with `manualChunks`
+		 * pulled shared helpers (buffer, bn.js…) into the SDK chunks, and the entry then had to download
+		 * 2.3 MB of SDK code before React could mount. `$initial` = statically reachable from the entry.
 		 */
-		modulePreload: {
-			resolveDependencies(_filename, deps) {
-				return deps.filter((d) => {
-					const base = d.split('/').pop() ?? d
-					if (base.startsWith('vendor-suilend')) return false
-					if (base.startsWith('vendor-aftermath')) return false
-					if (base.startsWith('vendor-alphalend')) return false
-					if (base.startsWith('vendor-mmt')) return false
-					if (base.startsWith('vendor-cetus')) return false
-					if (base.startsWith('vendor-navi')) return false
-					if (base.startsWith('vendor-grpc')) return false
-					if (base.startsWith('lib-')) return false
-					if (base.startsWith('appStore-')) return false
-					if (base.includes('Service-')) return false
-					if (base.startsWith('enrichment-')) return false
-					if (base.startsWith('adapters-')) return false
-					if (base.startsWith('lpScanSession-')) return false
-					return true
-				})
-			},
-		},
-		rollupOptions: {
+		rolldownOptions: {
 			output: {
-				manualChunks(id) {
-					if (id.includes('node_modules')) {
-						if (id.includes('@mysten')) return 'vendor-mysten'
-						if (id.includes('@tanstack') || id.includes('react-dom') || id.includes('/react/'))
-							return 'vendor-react'
-						if (id.includes('@suilend')) return 'vendor-suilend'
-						if (id.includes('@mmt-finance')) return 'vendor-mmt'
-						if (id.includes('aftermath-ts-sdk')) return 'vendor-aftermath'
-						if (id.includes('@alphafi') || id.includes('alphalend')) return 'vendor-alphalend'
-						if (id.includes('@naviprotocol')) return 'vendor-navi'
-						if (id.includes('@cetusprotocol')) return 'vendor-cetus'
-						if (id.includes('@bufbuild') || id.includes('@connectrpc') || id.includes('@grpc'))
-							return 'vendor-grpc-wire'
-						if (id.includes('lodash') || id.includes('decimal.js') || id.includes('dayjs'))
-							return 'vendor-util'
-						// Do not lump remaining deps into one mega-vendor — let Rollup split by dynamic import.
-						return undefined
-					}
-					// Keep store logic named but do not force its async SDK graph into HTML preload.
-					if (id.includes('/src/store/appStore')) return 'appStore'
-					return undefined
+				codeSplitting: {
+					groups: [
+						{
+							name: 'vendor-react',
+							tags: ['$initial'],
+							test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@tanstack)[\\/]/,
+							priority: 30,
+						},
+						{ name: 'vendor-core', tags: ['$initial'], test: /node_modules[\\/]/, priority: 20 },
+						{ name: 'app-shell', test: shell.test, priority: 10 },
+					],
 				},
 			},
 		},

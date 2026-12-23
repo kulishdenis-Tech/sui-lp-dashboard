@@ -41,6 +41,9 @@ import {
 	writeEarningsDaily,
 } from '../src/services/server/earningsDaily.ts'
 import { buildMorningBrief, buildWeeklyBrief, kyivParts, shouldSendBrief, shouldSendWeekly } from '../src/services/server/morningBrief.ts'
+import { createStoredHistory } from '../src/services/server/storedHistory.ts'
+import { getLpHistoryForWallet } from '../api/_lib/supabaseLpHistory.ts'
+import { isSupabaseConfigured } from '../api/_lib/supabaseAdmin.ts'
 import { autopilotSyncPath, syncAutopilot } from '../src/services/server/autopilotSync.ts'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -68,6 +71,11 @@ const dailyFile = earningsDailyPath(earningsFile)
 const briefFile = cacheFile.replace(/overview-cache\.json$/, 'brief-state.json')
 const alertCfg = alertConfigFromEnv()
 if (telegramConfigured()) console.log(`[worker] telegram alerts on (HF<${alertCfg.hfWarn} warn, <${alertCfg.hfCrit} crit, OOR>${alertCfg.oorMinutes}m)`)
+
+/** Deposits, claims and PnL from the stored LP history (the 15-min sync), without a chain scan. */
+const withStoredHistory = createStoredHistory(async (wallet) =>
+	isSupabaseConfigured() ? await getLpHistoryForWallet(wallet, 'open') : [],
+)
 
 /** LP earnings log (every ~15 min) + 07:00 Kyiv brief. Best effort; skipped on partial loads. */
 async function runEarningsAndBrief(wallet, overview, loaded) {
@@ -168,6 +176,11 @@ async function refreshWallet(wallet, cache) {
 			loaded = l
 		})
 		if (loaded) {
+			try {
+				loaded = { ...loaded, ...(await withStoredHistory(wallet, loaded.positions)) }
+			} catch (e) {
+				console.error('[worker] stored history failed:', e instanceof Error ? e.message : e)
+			}
 			// Full-state persistence is best effort: it must never block the overview update.
 			try {
 				const stateCache = readPortfolioStateCache(stateFile)

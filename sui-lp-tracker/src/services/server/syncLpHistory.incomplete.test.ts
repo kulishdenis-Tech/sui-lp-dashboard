@@ -57,6 +57,7 @@ vi.mock('@/services/bluefinService', () => ({
 vi.mock('@/services/cetusService', () => ({
 	getCetusPositions: (wallet: string) => getCetusPositions(wallet),
 }))
+vi.mock('@/services/cetusDlmmLazy', () => ({ getCetusDlmmPositions: async () => [] }))
 vi.mock('@/services/turbosService', () => ({
 	getTurbosPositions: (wallet: string) => getTurbosPositions(wallet),
 }))

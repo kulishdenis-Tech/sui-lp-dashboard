@@ -22,6 +22,7 @@ import {
 import { mapPool } from '@/utils/concurrency'
 import { buildLendingCashflowUsd } from '@/utils/lendingCashflowUsd'
 import { classifySuiObjectRead } from '@/utils/suiObjectRead'
+import { readLendingRewardClaims } from '@/services/currentMultiplyClaims'
 import { Transaction } from '@mysten/sui/transactions'
 import { bcs } from '@mysten/sui/bcs'
 
@@ -1192,10 +1193,14 @@ async function loadCashflowTokens(
 	address: string,
 	marketTypes: string[],
 	listed: MarketRow[],
+	/** The wallet's lending obligations: Multiply vault claims are reported by the vault itself. */
+	lendingObligations: string[],
 ): Promise<{
 	deposited: Map<string, number>
 	borrowed: Map<string, number>
 	claimedRewardsUSD: number
+	/** False: only the API total was available, which may include Multiply claims. */
+	claimsExact: boolean
 	usedSpotPrice: boolean
 	historyFailed: Set<string>
 } | null> {
@@ -1253,7 +1258,15 @@ async function loadCashflowTokens(
 	const claims = await getJson<ClaimHistoryRow[]>(`/user/getLiquidityMiningHistory/${address}`).catch(
 		() => [] as ClaimHistoryRow[],
 	)
-	for (const row of claims ?? []) {
+	const own = (claims ?? []).length > 0 ? await readLendingRewardClaims(address, lendingObligations).catch(() => null) : []
+	const claimsExact = own != null
+	const claimRows: ClaimHistoryRow[] = own
+		? own.map((c) => ({
+				chainTimestampMs: c.timestampMs ?? 0,
+				rewards: [{ rewardCoinType: c.coinType, rewardAmount: c.amountRaw }],
+			}))
+		: (claims ?? [])
+	for (const row of claimRows) {
 		const ts = row.chainTimestampMs ?? 0
 		for (const reward of row.rewards ?? []) {
 			const coin = reward.rewardCoinType ?? ''
@@ -1269,7 +1282,7 @@ async function loadCashflowTokens(
 		}
 	}
 
-	return { deposited, borrowed, claimedRewardsUSD, usedSpotPrice, historyFailed }
+	return { deposited, borrowed, claimedRewardsUSD, claimsExact, usedSpotPrice, historyFailed }
 }
 
 function currentAdvisorTimingEnabled(): boolean {
@@ -1709,7 +1722,12 @@ export async function getCurrentPositions(
 	let cashflowUsd: LendingCashflowUsd | null = null
 	if (!options?.skipCashflow) {
 	const loaded = await currentAdvisorTimed('cashflow', () =>
-		loadCashflowTokens(walletAddress, marketTypes, allListed).catch(() => null),
+		loadCashflowTokens(
+			walletAddress,
+			marketTypes,
+			allListed,
+			rows.map((o) => o.obligationObject!),
+		).catch(() => null),
 	)
 	if (loaded) {
 		const listPrice = (coin: string) => {
@@ -1758,6 +1776,7 @@ export async function getCurrentPositions(
 			claimedRewardsUSD: loaded.claimedRewardsUSD,
 			unclaimedRewardsUSD: unclaimedUSD,
 			usedSpotPrice: loaded.usedSpotPrice,
+			claimsExact: loaded.claimsExact,
 		})
 	}
 	}

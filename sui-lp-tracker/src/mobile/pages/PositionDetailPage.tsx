@@ -19,9 +19,9 @@ import { totalLifetimeEarningsUsd, claimedEarningsUsd, unclaimedIncomeUsdOrNull 
 const card = 'rounded-2xl border border-slate-800 bg-slate-900/60'
 
 const pct = (v: number | null | undefined, d = 1) =>
-	v != null && Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(d)}%` : '—'
+	v != null && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(d)}%` : '—'
 const tone = (v: number | null | undefined) =>
-	v == null || !Number.isFinite(v) ? 'text-slate-400' : v >= 0 ? 'text-emerald-300' : 'text-red-300'
+	v == null || !Number.isFinite(v) || v === 0 ? 'text-slate-400' : v > 0 ? 'text-emerald-300' : 'text-red-300'
 const qty = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: v >= 100 ? 2 : 4 })
 
 function Tile({ label, value, cls = 'text-slate-100' }: { label: string; value: string; cls?: string }) {
@@ -111,7 +111,8 @@ export function PositionDetailPage() {
 	const unclaimedKnown = unclaimedIncomeUsdOrNull(p) != null
 	const claimed = claimedEarningsUsd(p)
 	const totalEarn = totalLifetimeEarningsUsd(p)
-	const apr = vault ? d.vaultAprPct : d.earnAprPct
+	const rewardApr = p.cetusVault?.rewardAprPct
+	const apr = vault && d.vaultAprPct != null ? d.vaultAprPct + (rewardApr != null && Number.isFinite(rewardApr) ? rewardApr : 0) : vault ? null : d.earnAprPct
 	const days = Number.isFinite(p.daysOpen) ? `${Math.max(0, Math.round(p.daysOpen))}d` : '—'
 	const showPnl = Number.isFinite(p.pnlUSD) && p.depositedUSD > 0
 	const liq = d.liquidityLegUsd

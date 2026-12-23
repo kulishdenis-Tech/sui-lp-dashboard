@@ -1235,7 +1235,7 @@ export function PositionEarningsCard({
 									tip={
 										isVault
 											? 'Est. daily from Vault APY + Reward APR × value / 365 (or lifetime ÷ days when history exists).'
-											: 'Lifetime earned ÷ days open. Zero when out of range.'
+											: 'Average per day since opening: lifetime earned ÷ days open.'
 									}
 									aria-label="About daily earnings"
 									className="shrink-0 text-slate-600"

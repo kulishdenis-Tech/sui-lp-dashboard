@@ -38,3 +38,9 @@ export function alignCandlesToRange(
 		})),
 	}
 }
+
+/** Axis decimals for ~4 significant digits: a 0.0119 SUI price must not read "0.01". */
+export function axisDecimals(price: number): number {
+	if (!(price > 0) || !Number.isFinite(price)) return 2
+	return Math.min(10, Math.max(2, 3 - Math.floor(Math.log10(price))))
+}

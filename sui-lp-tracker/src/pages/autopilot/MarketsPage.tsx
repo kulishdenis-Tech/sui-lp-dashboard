@@ -30,25 +30,11 @@ function DexCell({ protocol }: { protocol: ProtocolId }) {
 	)
 }
 
-export function MarketsPage({
-	marketPriceUsdcPerSui,
-}: {
-	pools?: PoolRow[] | null
-	loading?: boolean
-	error?: string | null
-	marketPriceUsdcPerSui?: number | null
-	/** Kept for callers; header SUI price replaces on-page Anchor display. */
-	marketPriceSource?: string | null
-}) {
-	const { allPools, loading, error } = useMarketPools()
+export function MarketsPage() {
+	const { allPools, marketPrice, loading, error } = useMarketPools()
 	const [showDust, setShowDust] = useState(false)
 
-	const ref =
-		marketPriceUsdcPerSui != null && marketPriceUsdcPerSui > 0
-			? marketPriceUsdcPerSui
-			: allPools.length
-				? liquidMedianPrice(allPools)
-				: null
+	const ref = marketPrice ?? (allPools.length ? liquidMedianPrice(allPools) : null)
 
 	const visiblePools = useMemo(
 		() => filterPoolsForPicker(allPools, showDust),
@@ -67,6 +53,7 @@ export function MarketsPage({
 						<p className="text-xs font-medium uppercase tracking-wider text-slate-500">
 							Pools ({visiblePools.length})
 							{dustHidden > 0 ? ` · ${dustHidden} low-liquidity hidden` : ''}
+							{loading ? ' · updating…' : ''}
 						</p>
 					) : null}
 					<label className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-xs text-slate-400">

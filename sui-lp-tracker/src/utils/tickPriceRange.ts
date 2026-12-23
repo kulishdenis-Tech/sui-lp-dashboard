@@ -1,9 +1,8 @@
-import { TickMath } from '@mmt-finance/clmm-sdk'
-import BN from 'bn.js'
 import { clmmTickBand } from '@/utils/clmmTickBounds'
+import { sqrtPriceX64ToPrice, tickToPrice } from '@/utils/tickMath'
 
 /**
- * MMT: price = B per 1 A (token A = coin a, B = coin b) — як у TickMath.sqrtPriceX64ToPrice.
+ * Ціна = B за 1 A (token A = coin a, B = coin b), див. `tickMath.ts`.
  * Range bar: лінійна інтерполяція між цінами min/max; dot може виходити за [0,1] якщо ціна out of range.
  */
 export type ClmmRangeDisplay = {
@@ -59,14 +58,8 @@ export function clmmRangeFromOpenPosition(p: {
 		}
 	}
 	if (da < 0 || db < 0) return null
-	let pL: number
-	let pU: number
-	try {
-		pL = TickMath.tickIndexToPrice(p.tickLower, da, db).toNumber()
-		pU = TickMath.tickIndexToPrice(p.tickUpper, da, db).toNumber()
-	} catch {
-		return null
-	}
+	const pL = tickToPrice(p.tickLower, da, db)
+	const pU = tickToPrice(p.tickUpper, da, db)
 	const min = Math.min(pL, pU)
 	const max = Math.max(pL, pU)
 	if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max <= 0) {
@@ -76,15 +69,10 @@ export function clmmRangeFromOpenPosition(p: {
 	if (p.priceCurrentOverride != null && p.priceCurrentOverride > 0) {
 		pCur = p.priceCurrentOverride
 	} else {
-		try {
-			if (p.currentSqrtPrice && sqDigits(p.currentSqrtPrice) && p.currentSqrtPrice !== '0') {
-				pCur = TickMath.sqrtPriceX64ToPrice(new BN(p.currentSqrtPrice, 10), da, db).toNumber()
-			} else {
-				pCur = TickMath.tickIndexToPrice(p.currentTick, da, db).toNumber()
-			}
-		} catch {
-			return null
-		}
+		pCur =
+			p.currentSqrtPrice && sqDigits(p.currentSqrtPrice) && p.currentSqrtPrice !== '0'
+				? sqrtPriceX64ToPrice(p.currentSqrtPrice, da, db)
+				: tickToPrice(p.currentTick, da, db)
 	}
 	if (!Number.isFinite(pCur) || pCur <= 0) {
 		return null

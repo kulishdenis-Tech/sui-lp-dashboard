@@ -31,6 +31,8 @@
     "vite-plugin-lp-candles.ts",
     "vite-plugin-okx-proxy.ts",
     "vite-plugin-pool-quote.ts",
+    "vite-plugin-route-preload.ts",
+    "vite-plugin-shell-chunk.ts",
     "vite-server-env.ts",
     "api/_lib/secrets.ts"
   ]

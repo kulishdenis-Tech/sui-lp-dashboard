@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { API_ROUTES } from '../api/routeContract.ts'
 import { resolveProxyUrl } from '../api/_lib/proxyHosts.ts'
+import { sendBody } from '../src/services/server/httpCompress.ts'
 import { handleActivityExport } from '../vite-plugin-activity-export.ts'
 import { hydrateViteServerEnv } from '../vite-server-env.ts'
 
@@ -93,7 +94,7 @@ function json(res, status, body) {
 	res.end(payload)
 }
 
-function vercelRes(res) {
+function vercelRes(req, res) {
 	let status = 200
 	/** @type {Record<string, string>} */
 	const headers = {}
@@ -108,17 +109,14 @@ function vercelRes(res) {
 		json(data) {
 			headers['Content-Type'] = 'application/json; charset=utf-8'
 			headers['Cache-Control'] = 'no-store'
-			const payload = JSON.stringify(data)
-			res.writeHead(status, headers)
-			res.end(payload)
+			void sendBody(req, res, status, headers, JSON.stringify(data))
 		},
 		send(data) {
 			const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data))
 			if (!headers['Content-Type'] && !headers['content-type']) {
 				headers['Content-Type'] = 'application/octet-stream'
 			}
-			res.writeHead(status, headers)
-			res.end(buf)
+			void sendBody(req, res, status, headers, buf)
 		},
 		end() {
 			res.writeHead(status, headers)
@@ -199,8 +197,7 @@ async function proxyExt(req, res, search, raw) {
 			out[key] = value
 		})
 		const buf = Buffer.from(await upstream.arrayBuffer())
-		res.writeHead(upstream.status, out)
-		res.end(buf)
+		await sendBody(req, res, upstream.status, out, buf)
 	} catch (e) {
 		json(res, 502, { error: e instanceof Error ? e.message : String(e) })
 	}
@@ -344,7 +341,7 @@ async function onRequest(req, res) {
 					headers: req.headers,
 					body: parseBody(req, raw),
 				},
-				vercelRes(res),
+				vercelRes(req, res),
 			)
 			return
 		}
@@ -375,11 +372,24 @@ process.on('uncaughtException', (err) => {
 const server = http.createServer((req, res) => {
 	void onRequest(req, res)
 })
+// Node closes idle sockets after 5 s; a remote browser then pays a new handshake on every poll.
+server.keepAliveTimeout = 75_000
+server.headersTimeout = 80_000
+
+/** Handlers are transpiled on first use. Load them up front so the first visitor does not wait for it. */
+async function prewarmHandlers() {
+	const t0 = Date.now()
+	for (const moduleId of new Set(moduleByPath.values())) {
+		await loadHandler(moduleId).catch((e) => console.warn(`[prewarm] ${moduleId}:`, e instanceof Error ? e.message : e))
+	}
+	console.log(`[prewarm] API handlers ready in ${Date.now() - t0} ms`)
+}
 
 server.listen(port, host, () => {
 	console.log(`sui-lp-tracker production http://${host}:${port}/`)
 	console.log(`local  http://localhost:${port}/`)
 	logTailscale()
+	void prewarmHandlers()
 	// Warm the advisor snapshot right after boot so the first real request is not a cold 30 s build.
 	if (process.env.SUI_LP_PREWARM !== '0') {
 		setTimeout(() => {

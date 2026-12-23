@@ -45,7 +45,7 @@ const POOL_COLUMN_TOOLTIP =
 const PRICE_RANGE_COLUMN_TOOLTIP =
 	'Earn vaults auto-manage CLMM ranges (multi-leg). Stripe shows always-active auto range.'
 const APR_COLUMN_TOOLTIP =
-	'Vault APY ≈ equal-weight Cetus fee_apr_24h across CLMM legs, net of Haedal performance fee. Earn strategy chips can differ (range-adjusted). Falls back to Reward APR when fee APY is unavailable.'
+	'Vault APY ≈ equal-weight Cetus fee_apr_24h across CLMM legs, net of Haedal performance fee. Earn strategy chips can differ (range-adjusted). Incentive reward APR is included.'
 const UNCLAIMED_COL_TOOLTIP = 'Pending Earn stake rewards (e.g. HAEDAL) not yet claimed, at spot.'
 const VS_HODL_TOOLTIP =
 	'Vault LP result vs holding the deposited tokens at spot. Positive = ahead of HODL.'
@@ -192,11 +192,11 @@ function vaultAprDisplay(p: OpenPosition): number | null {
 		if (apr?.coverage === 'partial' && apr.partialAprPct != null) return apr.partialAprPct
 		return null
 	}
-	const v = p.cetusVault?.vaultAprPct
-	if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 500) return v
-	const r = p.cetusVault?.rewardAprPct
-	if (typeof r === 'number' && Number.isFinite(r) && r >= 0 && r <= 500) return r
-	return null
+	// Vault yield plus incentive rewards, the same sum as in the summary strip above the table.
+	const parts = [p.cetusVault?.vaultAprPct, p.cetusVault?.rewardAprPct].filter(
+		(x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 500,
+	)
+	return parts.length ? parts.reduce((a, b) => a + b, 0) : null
 }
 
 function MultiplyTable({ positions }: { positions: OpenPosition[] }) {

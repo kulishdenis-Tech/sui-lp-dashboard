@@ -524,6 +524,8 @@ export interface LendingCashflowUsd {
 	resultUSD: number
 	/** A claimed reward fell back to the current spot price. */
 	usedSpotPrice: boolean
+	/** Current: claimed rewards were read per lending obligation, so Multiply vault claims are excluded. */
+	claimsExact?: boolean
 }
 
 export interface LendingRewardToClaim {

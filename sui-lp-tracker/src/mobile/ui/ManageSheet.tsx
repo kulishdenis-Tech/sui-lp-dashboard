@@ -3,7 +3,8 @@ import { useCurrentAccount } from '@mysten/dapp-kit-react'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
 import type { OpenPosition } from '@/types'
 import { isEmptyLpPosition } from '@/utils/lpLifecycle'
-import { PreviewDrawer } from '@/pages/autopilot/PreviewDrawer'
+import { PreviewDrawer } from '@/pages/autopilot/PreviewDrawerLazy'
+import { prefetchPreviewDrawer } from '@/pages/autopilot/prefetchPreviewDrawer'
 import { manageActionsForPosition, type ManageActionId } from '@/pages/autopilot/manageProtocol'
 import {
 	autopilotProtocol,
@@ -58,7 +59,10 @@ export function ManageActions({ position, unclaimedUsd }: { position: OpenPositi
 				</button>
 				<button
 					type="button"
-					onClick={() => setSheet(true)}
+					onClick={() => {
+						prefetchPreviewDrawer()
+						setSheet(true)
+					}}
 					className="h-11 rounded-xl border border-slate-700 bg-slate-900/60 text-sm font-medium text-slate-100 active:bg-slate-800"
 				>
 					Manage ▾

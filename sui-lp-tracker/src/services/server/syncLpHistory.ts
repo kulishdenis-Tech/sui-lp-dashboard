@@ -16,6 +16,7 @@ import { getClosedPositions, fetchClosedFromAdapters } from '@/services/position
 import { getMomentumPositions } from '@/services/momentumService'
 import { getBluefinSpotPositions } from '@/services/bluefinService'
 import { getCetusPositions } from '@/services/cetusService'
+import { getCetusDlmmPositions } from '@/services/cetusDlmmLazy'
 import { getTurbosPositions } from '@/services/turbosService'
 import {
 	enrichAllBluefinOpenPositions,
@@ -56,14 +57,40 @@ function wantFullResync(): boolean {
 	return v === '1' || v === 'true'
 }
 
-async function loadOpenPositions(wallet: string): Promise<OpenPosition[]> {
-	const [momentum, bluefin, cetus, turbos] = await Promise.all([
-		getMomentumPositions(wallet).catch(() => []),
-		getBluefinSpotPositions(wallet).catch(() => []),
-		getCetusPositions(wallet).catch(() => []),
-		getTurbosPositions(wallet).catch(() => []),
+/** Stored rows carry the parser that built them; older ones are rebuilt once when it matters. */
+export const CLOSED_PARSER_VERSION = 2
+
+/**
+ * Closed Cetus rows without a withdrawal: a DLMM close (amounts sit inside the close event) or a
+ * RemoveLiquidityV2 that an older parser skipped. They show the whole deposit as a loss.
+ */
+export function closedRowsToRebuild(
+	rows: ReadonlyArray<{ positionId: string; protocol: string; events: ReadonlyArray<Record<string, unknown>>; position: Record<string, unknown> }>,
+): string[] {
+	return rows
+		.filter(
+			(r) =>
+				r.protocol === 'cetus' &&
+				Number(r.position?.parserV ?? 1) < CLOSED_PARSER_VERSION &&
+				r.events.some((e) => e.type === 'add_liquidity') &&
+				r.events.some((e) => e.type === 'close_position') &&
+				!r.events.some((e) => e.type === 'remove_liquidity'),
+		)
+		.map((r) => r.positionId.toLowerCase())
+}
+
+async function loadOpenPositions(wallet: string): Promise<{ positions: OpenPosition[]; failed: boolean }> {
+	const settled = await Promise.allSettled([
+		getMomentumPositions(wallet),
+		getBluefinSpotPositions(wallet),
+		getCetusPositions(wallet),
+		getCetusDlmmPositions(wallet),
+		getTurbosPositions(wallet),
 	])
-	return [...momentum, ...bluefin, ...cetus, ...turbos]
+	return {
+		positions: settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])),
+		failed: settled.some((r) => r.status === 'rejected'),
+	}
 }
 
 async function enrichTurbosOpen(
@@ -140,10 +167,13 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 		const discovered = await fetchClosedFromAdapters(wallet)
 		const incomplete = discovered.incomplete === true
 		// incomplete/truncated/meta_miss: never re-enrich or replace known closed — upsert new only.
+		const rebuildIds = new Set(closedRowsToRebuild(knownClosed))
 		const newIds =
 			fullResync && !incomplete
 				? discovered.positions.map((c) => c.id)
-				: discovered.positions.filter((c) => !knownIds.has(c.id.toLowerCase())).map((c) => c.id)
+				: discovered.positions
+						.filter((c) => !knownIds.has(c.id.toLowerCase()) || rebuildIds.has(c.id.toLowerCase()))
+						.map((c) => c.id)
 
 		const closedResult =
 			newIds.length === 0
@@ -160,7 +190,7 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 					})
 		const closed = closedResult.positions
 
-		const openPositions = await loadOpenPositions(wallet)
+		const { positions: openPositions, failed: openLoadFailed } = await loadOpenPositions(wallet)
 		const cursorRows = knownOpen.map((row) => ({
 			positionId: row.positionId,
 			protocol: row.protocol,
@@ -242,14 +272,15 @@ export async function syncLpHistoryForWallet(rawWallet: string): Promise<SyncLpH
 			)
 			const row = closedPositionToRow(wallet, {
 				...(cp as unknown as Parameters<typeof closedPositionToRow>[1]),
+				parserV: CLOSED_PARSER_VERSION,
 				events: merged as unknown as Parameters<typeof closedPositionToRow>[1]['events'],
 			})
 			row.last_event_ts = nextLpEventCursor(merged, prev?.lastEventTs)
 			rows.push(row)
 		}
 
-		// Incomplete closed discovery: do not invent closed-missing from a partial open list.
-		if (!incomplete) {
+		// Incomplete closed discovery or a failed DEX read: do not invent closed-missing from a partial open list.
+		if (!incomplete && !openLoadFailed) {
 			for (const prev of knownOpen) {
 				const pid = prev.positionId.toLowerCase()
 				if (openIdSet.has(pid)) continue

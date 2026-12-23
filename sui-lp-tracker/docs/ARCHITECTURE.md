@@ -59,7 +59,9 @@ Browser  →  /api/ext?host=…&path=…   (Navi, DexScreener, Gecko, Pyth, Blue
 
 ## Глобальний стан (`src/store/appStore.ts`)
 
-Центральна функція **`loadAll(address, options)`**:
+**Спочатку сервер.** Звичайне відкриття й автооновлення беруть готовий стан воркера (`GET /api/portfolio-state`, оновлюється кожні ~90 с): `loadAll` → `fetchSharedServerState` → `applyServerState`. Запит стартує ще з `index.html` (`store/earlyState.ts`). Скан мережі в браузері лишається для **Refresh Data**, після транзакцій/клеймів і коли стан сервера відсутній, неповний або старший за 5 хв (`portfolioSource: 'server' | 'live'`). Історію LP (депозити, клейми, PnL) воркер додає зі збереженої (`services/server/storedHistory.ts`); щойно відкриту позицію браузер дочитує сам (`services/newPositionHistory.ts`).
+
+Центральна функція **`loadAll(address, options)`** (живий скан):
 
 1. Послідово в один «хвіст» на адресу (`enqueuePortfolioLoad`) — захист від гонок.
 2. Завантажує **баланси** (`balanceService`), **`ensureLpWalletScanSession`** (один scan Bluefin+Momentum raw), **відкриті LP**: п’ять паралельних джерел із лічильником **`pendingProtocols`**, **lending** (Alpha + Navi), **закриті LP** — **`loadClosedPositions`** (eager) або при відкритті вкладки Closed (lazy); **`isLoadingClosed`** не блокує Open.

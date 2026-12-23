@@ -51,8 +51,9 @@ function SortableTableHead({
 			<span className="inline-block w-3" aria-hidden />
 		)
 
-	const thClass = 'px-2 py-2 align-middle text-center'
-	const headBtn = `${appTableHeadLabelSort} inline-flex items-center justify-center gap-0.5`
+	// Same side as the cells below: text on the left, numbers on the right.
+	const thClass = 'px-2 py-2 align-middle'
+	const headBtn = `${appTableHeadLabelSort} inline-flex items-center gap-0.5`
 
 	const sortCol = (col: BalanceSortCol, label: string, tip: string) => (
 		<th
@@ -62,11 +63,12 @@ function SortableTableHead({
 				sort.col === col ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
 			}
 		>
-			<div className="flex items-center justify-center">
-				<Tooltip tip={tip} className="inline-flex items-center justify-center">
+			<div className={`flex items-center ${col === 'token' ? 'justify-start' : 'justify-end'}`}>
+				<Tooltip tip={tip} className="inline-flex items-center">
 					<button type="button" className={headBtn} onClick={() => onSort(col)}>
+						{col === 'token' ? null : arrow(col)}
 						{label}
-						{arrow(col)}
+						{col === 'token' ? arrow(col) : null}
 					</button>
 				</Tooltip>
 			</div>
@@ -82,12 +84,12 @@ function SortableTableHead({
 					'Symbol, verification state, and coin type link (Suiscan).',
 				)}
 				<th scope="col" className={thClass}>
-					<div className="flex items-center justify-center">
+					<div className="flex items-center justify-start">
 						<Tooltip
 							tip="Display name from coin metadata when available."
-							className="inline-flex items-center justify-center"
+							className="inline-flex items-center"
 						>
-							<span className={`${appTableHeadLabel} inline-flex items-center justify-center`}>
+							<span className={`${appTableHeadLabel} inline-flex items-center`}>
 								Name
 							</span>
 						</Tooltip>
