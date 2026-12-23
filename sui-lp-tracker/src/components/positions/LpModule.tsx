@@ -312,7 +312,7 @@ export function LpModule() {
 				<>
 					<h2 className="mb-3 text-sm font-medium uppercase tracking-wider text-slate-500">
 						Closed positions
-						{closed.length > 0 || compensationClosed.length > 0 ? ` (${closedFilteredCount})` : ''}
+						{!isLoadingClosed && (closed.length > 0 || compensationClosed.length > 0) ? ` (${closedFilteredCount})` : ''}
 					</h2>
 					{isLoadingClosed ? (
 						<div className="flex items-center gap-2 text-sm text-slate-400">

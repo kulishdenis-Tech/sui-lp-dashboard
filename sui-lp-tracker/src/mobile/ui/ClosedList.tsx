@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ClosedPosition } from '@/types'
 import { ProtocolIcon } from '@/components/ui/ProtocolIcon'
+import { closedFeeBadge } from '@/components/positions/closedFeeBadge'
 import { formatUSDAdaptive } from '@/utils/formatting'
 import {
 	sortClosedPositionsSlice,
@@ -82,14 +83,17 @@ export function ClosedList({ allClosed, protocolFilter }: { allClosed: ClosedPos
 					>
 						<span className="flex min-w-0 items-center gap-2">
 							<ProtocolIcon protocol={c.protocol} size={16} />
-							<span className="truncate text-sm font-medium text-slate-100">{c.pair}</span>
+							<span className="truncate text-sm font-medium text-slate-100">
+								{c.tokenA && c.tokenB ? `${c.tokenA}/${c.tokenB}` : c.pair}
+							</span>
+							{closedFeeBadge(c) ? <span className="shrink-0 text-xs text-slate-500">{closedFeeBadge(c)}</span> : null}
 							{c.partialHistory ? (
 								<span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-400">
 									partial
 								</span>
 							) : null}
 						</span>
-						<span className={`text-sm font-medium tabular-nums ${tone(c.pnlUSD)}`}>
+						<span className={`text-right text-sm font-medium tabular-nums ${tone(c.pnlUSD)}`}>
 							{Number.isFinite(c.pnlUSD)
 								? `${c.pnlUSD >= 0 ? '+' : ''}${formatUSDAdaptive(c.pnlUSD)}`
 								: '—'}
