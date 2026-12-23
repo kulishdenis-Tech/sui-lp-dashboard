@@ -47,6 +47,7 @@ import {
 	getCetusVaultPositions,
 	getHaedalVaultPositions,
 	getHaedalLendingVaultPositions,
+	getCurrentEarnVaultPositions,
 	getCurrentMultiplyVaultPositions,
 	enrichAllCetusOpenPositions,
 	readNewPositionHistory,
@@ -890,6 +891,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 				let haedalVaultOk = false
 				let lendingVaultOk = false
 				let currentMultiplyOk = false
+				let currentEarnOk = false
 				const vaultErrors: string[] = []
 				// Sequential vault fetches — parallel DF scans compete for the same public RPC (429).
 				try {
@@ -934,10 +936,17 @@ export const useAppStore = create<AppState>((set, get) => ({
 					console.warn('[current-multiply]', e)
 					vaultErrors.push(`Current Multiply: ${toMsg(e)}`)
 				}
+				try {
+					vaults.push(...(await getCurrentEarnVaultPositions(address)))
+					currentEarnOk = true
+				} catch (e) {
+					console.warn('[current-earn]', e)
+					vaultErrors.push(`Current Earn: ${toMsg(e)}`)
+				}
 				// Keep previous vault rows when one provider 429s mid-refresh (avoid wipe).
 				if (
 					keepExisting &&
-					(!cetusVaultOk || !haedalVaultOk || !lendingVaultOk || !currentMultiplyOk)
+					(!cetusVaultOk || !haedalVaultOk || !lendingVaultOk || !currentMultiplyOk || !currentEarnOk)
 				) {
 					const prevVaults = get().openPositions.filter((p) => p.cetusVault != null)
 					for (const p of prevVaults) {
@@ -948,6 +957,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 							if (lendingVaultOk) continue
 						} else if (multiply) {
 							if (currentMultiplyOk) continue
+						} else if (p.currentEarn) {
+							if (currentEarnOk) continue
 						} else if (provider === 'Haedal') {
 							if (haedalVaultOk) continue
 						} else if (cetusVaultOk) {

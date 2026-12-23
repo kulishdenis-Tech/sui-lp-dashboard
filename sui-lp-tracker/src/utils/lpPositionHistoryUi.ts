@@ -1,5 +1,6 @@
 import type { OpenPosition, PositionEvent } from '@/types'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
+import { isCurrentEarnVaultPosition } from '@/utils/currentEarnVault'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
 
 /** Протоколи з локальним скануванням подій гаманця + enrichment (PnL / HODL). */
@@ -9,10 +10,10 @@ export function lpProtocolUsesOnChainHistory(protocol: string): boolean {
 
 /**
  * Whether this *position* should run / expect generic LP on-chain history.
- * Current Multiply obligations are leveraged lending — never Cetus LP event scans.
+ * Current Multiply and Earn deposits are lending obligations — never Cetus LP event scans.
  */
 export function positionUsesOnChainLpHistory(position: OpenPosition): boolean {
-	if (isCurrentMultiplyVaultPosition(position)) return false
+	if (isCurrentMultiplyVaultPosition(position) || isCurrentEarnVaultPosition(position)) return false
 	return lpProtocolUsesOnChainHistory(position.protocol)
 }
 
@@ -25,6 +26,8 @@ export function isLpPositionHistoryEnriched(
 	positionEvents: Record<string, PositionEvent[] | undefined>,
 ): boolean {
 	if (isCurrentMultiplyVaultPosition(position)) return false
+	// Current Earn brings its own verified deposit history with the position.
+	if (isCurrentEarnVaultPosition(position)) return position.currentEarn?.netDeposited != null
 	// Earn / Haedal vault enrichment is separate; treat as not Cetus-CLMM-history-gated when vault.
 	if (!lpProtocolUsesOnChainHistory(position.protocol)) return true
 	if (isCetusVaultPosition(position) && !isCurrentMultiplyVaultPosition(position)) {

@@ -89,6 +89,7 @@ function protocolLabel(p: string): string {
 	if (p === 'turbos') return 'Turbos'
 	if (p === 'aftermath') return 'Aftermath'
 	if (p === 'current-multiply') return 'Current Multiply'
+	if (p === 'current-vault') return 'Current vault'
 	if (p === 'haedal-vault') return 'Haedal vault'
 	if (p === 'cetus-vault') return 'Cetus vault'
 	return p
@@ -96,7 +97,7 @@ function protocolLabel(p: string): string {
 
 /** Vaults borrow the brand icon of the protocol that runs them. */
 function protocolIconKey(p: string): string {
-	if (p === 'current-multiply') return 'current'
+	if (p === 'current-multiply' || p === 'current-vault') return 'current'
 	if (p === 'haedal-vault') return 'haedal'
 	if (p === 'cetus-vault') return 'cetus'
 	return p

@@ -129,6 +129,11 @@ export async function getHaedalLendingVaultPositions(
 	return m.getHaedalLendingVaultPositions(address, opts)
 }
 
+export async function getCurrentEarnVaultPositions(address: string): Promise<OpenPosition[]> {
+	const m = await import('@/services/currentEarnVaultsService')
+	return m.getCurrentEarnVaultPositions(address)
+}
+
 export async function getCurrentMultiplyVaultPositions(
 	address: string,
 	opts?: { forceRefreshPrices?: boolean },

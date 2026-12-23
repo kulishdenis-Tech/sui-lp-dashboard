@@ -57,6 +57,8 @@ export type VaultSample = {
 	debt?: [number, number] | null
 	/** Unclaimed rewards in coins (coinType → [coins, USD per coin]) at this snapshot. */
 	rwTok?: Record<string, [number, number]> | null
+	/** Lending vault (Current Earn): interest since the deposit in coins, with the coin price. */
+	int?: [number, number]
 }
 
 export type LendingBookSample = {
@@ -230,6 +232,21 @@ export function buildEarningsSample(
 		}
 		if (isCurrentMultiplyVaultPosition(p)) continue
 		if (isCetusVaultPosition(p)) {
+			const ce = p.currentEarn
+			if (ce?.kind === 'current_earn') {
+				vaults.push({
+					id: p.id,
+					label: ce.name,
+					valueUSD: fin(p.currentValueUSD) ?? 0,
+					pending: fin(ce.claimableRewardsUsd),
+					claimed: fin(ce.claimedRewardsUsd),
+					rwTok: ce.claimableRewards ? rewardCoins(ce.claimableRewards, (r) => [r.coinType, r.amount, r.amountUsd]) : null,
+					...(ce.earnedAmount != null && ce.priceUsd != null
+						? { int: [ce.earnedAmount, ce.priceUsd] as [number, number] }
+						: {}),
+				})
+				continue
+			}
 			const pend = p.cetusVault?.pendingStakeRewards
 			vaults.push({
 				id: p.id,

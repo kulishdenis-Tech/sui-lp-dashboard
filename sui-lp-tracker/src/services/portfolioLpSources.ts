@@ -11,6 +11,7 @@ import { getCetusVaultPositions } from '@/services/cetusVaultsService'
 import { getHaedalVaultPositions } from '@/services/haedalVaultsService'
 import { getHaedalLendingVaultPositions } from '@/services/haedalLendingVaultsService'
 import { getCurrentMultiplyVaultPositions } from '@/services/currentMultiplyVaultsService'
+import { getCurrentEarnVaultPositions } from '@/services/currentEarnVaultsService'
 import { getTurbosPositions } from '@/services/turbosService'
 import { getAftermathFarmsPositions } from '@/services/aftermathService'
 import { scanUnsupportedInventory } from '@/services/unsupportedLpService'
@@ -80,6 +81,7 @@ const LOADERS: Record<Exclude<PortfolioLpSourceId, 'unsupported'>, Loader> = {
 		getHaedalLendingVaultPositions(w, { forceRefreshPrices: o?.forceRefreshPrices }),
 	'current-multiply': (w, o) =>
 		getCurrentMultiplyVaultPositions(w, { forceRefreshPrices: o?.forceRefreshPrices }),
+	'current-earn': (w) => getCurrentEarnVaultPositions(w),
 	turbos: (w) => getTurbosPositions(w),
 	aftermath: (w) => getAftermathFarmsPositions(w),
 }

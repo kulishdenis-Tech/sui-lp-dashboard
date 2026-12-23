@@ -8,6 +8,7 @@ export const PORTFOLIO_LP_SOURCE_IDS = [
 	'haedal-vaults',
 	'haedal-lending-vaults',
 	'current-multiply',
+	'current-earn',
 	'turbos',
 	'aftermath',
 	'unsupported',

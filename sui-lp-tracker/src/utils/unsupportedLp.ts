@@ -22,7 +22,7 @@ export function isNonClmmInventoryPosition(
 /** Human-readable hint for an unsupported on-chain object type (no pricing yet, shown for awareness only). */
 export function describeUnsupportedType(typeLabel: string): string {
 	const t = typeLabel.toLowerCase()
-	if (t.includes('leveragemarketownercap')) return 'Leveraged market position (owner cap)'
+	if (t.includes('leveragemarketownercap')) return 'Access key of a Current Multiply vault; open vaults are on the Vaults tab, a closed one leaves its key behind'
 	if (t.includes('stakereceipt')) return 'Farm stake receipt (staked LP)'
 	if (t.includes('positioncap')) return 'Lending position cap (AlphaLend)'
 	if (t === 'receipt' || t.endsWith('receipt')) return 'Vault share receipt'

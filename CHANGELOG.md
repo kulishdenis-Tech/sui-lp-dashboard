@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.18.0
+
+Current Earn vaults
+
+- A deposit in a Current Earn vault ("Current USDC Vault") is a position on the Vaults tab with its own page: value, deposited, interest earned, APR (interest + rewards), claimable rewards and how much the vault can pay out right now. It was listed under Lending as a supply in "Market 02".
+- It counts as a vault everywhere: Vaults tab on desktop and phone, LP & Vaults by Protocol, Unclaimed, daily earnings, alerts and snapshots. It is not counted under Lending any more, so nothing is counted twice.
+- Deposits and withdrawals of the vault are read from chain events: Current's history has none for vault markets. If the events do not add up to the shares held now, interest shows "—".
+- Lending "USD result": a supply or loan without any history was treated as "deposited 0", so the whole amount looked like earned interest (+$10,000 on the day of the vault deposit). Such a position now stays out of the result.
+
+Other
+
+- Phone, Vaults: rows show the vault kind, its APR and the icon of the protocol that runs it.
+- "Not tracked yet" says what a LeverageMarketOwnerCap is: the key of a Current Multiply vault, left behind after closing it.
+
 ## 2.17.2
 
 - A closed row the server has taken off the list no longer stays on a device that had saved it earlier.

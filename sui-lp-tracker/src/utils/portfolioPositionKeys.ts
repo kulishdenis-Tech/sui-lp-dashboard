@@ -20,6 +20,7 @@ export function openPositionKeysMatch(a: OpenPosition[], b: OpenPosition[]): boo
 /** Map loaded row → registry id for STALE / errors. */
 export function inferPortfolioLpSourceId(p: OpenPosition): PortfolioLpSourceId | null {
 	if (p.lpTokenType === 'current-multiply') return 'current-multiply'
+	if (p.currentEarn) return 'current-earn'
 	switch (p.protocol) {
 		case 'momentum':
 			return 'momentum'

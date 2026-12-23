@@ -9,6 +9,7 @@ import { Spinner } from '@/components/ui/Spinner'
 import { ClosedList } from '@/mobile/ui/ClosedList'
 import { useClosedPositionsLoader, useLpLiveEnrichment } from '@/components/positions/useLpModuleData'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
+import { positionIconKey, vaultAprPct } from '@/utils/currentEarnVault'
 import { formatUSDAdaptive } from '@/utils/formatting'
 import { earningsAnnualizedAprPct, positionValueUsd, unclaimedIncomeUsdOrNull } from '@/utils/positionDerivedMetrics'
 import { isLpPositionHistoryEnriched, lpProtocolUsesOnChainHistory } from '@/utils/lpPositionHistoryUi'
@@ -35,11 +36,16 @@ const card = 'rounded-2xl border border-slate-800 bg-slate-900/60'
 function PositionRow({ p, onOpen }: { p: OpenPosition; onOpen: () => void }) {
 	const positionEvents = useAppStore((s) => s.positionEvents)
 	// Realized APR (same as desktop table and detail page), not the pool-level estimate.
-	const apr =
-		lpProtocolUsesOnChainHistory(p.protocol) && isLpPositionHistoryEnriched(p, positionEvents)
+	const vault = isCetusVaultPosition(p)
+	const apr = vault
+		? vaultAprPct(p)
+		: lpProtocolUsesOnChainHistory(p.protocol) && isLpPositionHistoryEnriched(p, positionEvents)
 			? earningsAnnualizedAprPct(p)
 			: null
-	const band = BAND[classifyLpBand(p)] ?? BAND.unknown
+	// A vault has no price range of its own: say what it is instead of an empty badge.
+	const band = vault
+		? { text: p.cetusVault?.feeLabel ?? 'Vault', cls: BAND.unknown.cls }
+		: (BAND[classifyLpBand(p)] ?? BAND.unknown)
 	const unclaimed = (p.unclaimedFeeUSD || 0) + (p.unclaimedRewardUSD || 0)
 	const unclaimedKnown = unclaimedIncomeUsdOrNull(p) != null || unclaimed > 0
 	// No cost basis (Multiply vaults): there is no PnL to show, not a "+0.0%".
@@ -51,7 +57,7 @@ function PositionRow({ p, onOpen }: { p: OpenPosition; onOpen: () => void }) {
 			className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left active:bg-slate-800/70"
 		>
 			<span className="flex min-w-0 items-center gap-2">
-				<ProtocolIcon protocol={p.protocol} size={18} />
+				<ProtocolIcon protocol={positionIconKey(p)} size={18} />
 				<span className="truncate text-sm font-medium text-slate-100">{p.pair}</span>
 				<span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${band.cls}`}>
 					{band.text}

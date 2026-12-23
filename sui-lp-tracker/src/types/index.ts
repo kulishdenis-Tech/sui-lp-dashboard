@@ -295,6 +295,11 @@ export interface OpenPosition {
 	 * Discriminator: `kind: 'current_multiply'`. Not an LP share.
 	 */
 	currentMultiply?: import('@/types/currentMultiply').CurrentMultiplyPosition
+	/**
+	 * Deposit in a Current Earn vault (one coin, no debt). Also sets a thin `cetusVault` shell
+	 * (`provider: 'Current'`, `feeLabel: 'Vault'`) for Vaults-tab membership.
+	 */
+	currentEarn?: import('@/types/currentEarn').CurrentEarnPosition
 }
 
 /** Звідки взята USD-ціна на момент події (enrichment). */
@@ -451,8 +456,10 @@ export interface SupplyPosition {
 		rewardReadStatus?: 'complete' | 'empty' | 'partial' | 'unavailable'
 	}
 	currentValueUSD: number
-	/** Deposited minus withdrawn, in this coin. */
+	/** Deposited minus withdrawn, in this coin. Absent: the history is not known (not zero). */
 	netDeposited?: number
+	/** Receipt tokens held (Current ctokens), raw integer. */
+	receiptRaw?: string
 	/** Protocol liquidation threshold factor for this collateral (0–1). */
 	liquidationThresholdFactor?: number
 	/** USD spot price at which HF→1 (other collateral unchanged). */

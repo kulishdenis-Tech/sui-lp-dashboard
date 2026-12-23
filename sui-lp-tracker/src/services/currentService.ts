@@ -23,6 +23,7 @@ import { mapPool } from '@/utils/concurrency'
 import { buildLendingCashflowUsd } from '@/utils/lendingCashflowUsd'
 import { classifySuiObjectRead } from '@/utils/suiObjectRead'
 import { readLendingRewardClaims } from '@/services/currentMultiplyClaims'
+import { earnVaultOfMarket, loadCurrentEarnVaults } from '@/services/currentEarnVaults'
 import { Transaction } from '@mysten/sui/transactions'
 import { bcs } from '@mysten/sui/bcs'
 
@@ -110,11 +111,12 @@ export type CurrentMarketRow = {
 
 type MarketRow = CurrentMarketRow
 
-type ObligationRow = {
+export type CurrentObligationRow = {
 	obligationObject?: string
 	marketType?: string
 	emodeGroup?: number
 }
+type ObligationRow = CurrentObligationRow
 
 function with0x(t: string): string {
 	const s = t.trim()
@@ -152,7 +154,7 @@ export function currentMarketListMeta(): {
 	}
 }
 
-async function fetchMarketListPage(marketType?: string): Promise<MarketRow[]> {
+export async function fetchMarketListPage(marketType?: string): Promise<MarketRow[]> {
 	const q = marketType
 		? `/market/getMarketList?page=1&size=100&marketType=${encodeURIComponent(marketType)}`
 		: '/market/getMarketList?page=1&size=100'
@@ -1320,18 +1322,40 @@ export function getCurrentClaimGroups(walletAddress: string): CurrentClaimGroup[
 	return claimGroupsByWallet.get(walletAddress.toLowerCase()) ?? []
 }
 
+/** Every Current obligation of the wallet: lending markets and Earn vaults (Multiply has its own list). */
+export async function fetchCurrentObligations(walletAddress: string): Promise<CurrentObligationRow[]> {
+	const obligations = await currentAdvisorTimed('obligations-rest', () =>
+		getJson<ObligationRow[]>(`/user/getObligationList/${walletAddress}`),
+	)
+	return (obligations ?? []).filter((o) => o.obligationObject && o.marketType)
+}
+
+/** Lending book of the wallet. Earn vault deposits are not here: they are positions on the Vaults tab. */
 export async function getCurrentPositions(
 	walletAddress: string,
 	options?: { skipCashflow?: boolean },
 ): Promise<LendingSnapshot> {
-	const obligations = await currentAdvisorTimed('obligations-rest', () =>
-		getJson<ObligationRow[]>(`/user/getObligationList/${walletAddress}`),
-	)
-	const rows = (obligations ?? []).filter((o) => o.obligationObject && o.marketType)
+	const [obligations, vaults] = await Promise.all([fetchCurrentObligations(walletAddress), loadCurrentEarnVaults()])
+	const rows = obligations.filter((o) => !earnVaultOfMarket(vaults, o.marketType))
 	const claimGroups: CurrentClaimGroup[] = []
 	claimGroupsByWallet.set(walletAddress.toLowerCase(), claimGroups)
 	if (rows.length === 0) return EMPTY_CURRENT_SNAP
+	return (await readCurrentBook(walletAddress, rows, { ...options, claimGroups })).book
+}
 
+/** Chain amounts, rates and rewards of the given obligations as one lending book. */
+export async function readCurrentBook(
+	walletAddress: string,
+	rows: readonly CurrentObligationRow[],
+	options?: {
+		skipCashflow?: boolean
+		claimGroups?: CurrentClaimGroup[]
+		/** Rows of markets the shared list does not load (Earn vaults). */
+		extraMarketRows?: readonly CurrentMarketRow[]
+	},
+): Promise<{ book: LendingSnapshot; rewardsKnown: boolean }> {
+	const claimGroups = options?.claimGroups ?? []
+	let rewardsKnown = true
 	const supplies: SupplyPosition[] = []
 	const borrows: BorrowPosition[] = []
 	const claimed: LendingRewardToClaim[] = []
@@ -1341,7 +1365,8 @@ export async function getCurrentPositions(
 	const borrowWeightOf = new Map<BorrowPosition, number>()
 	/** Per-supply API `maxLTV` for safe borrow limit. */
 	const maxLtvOf = new Map<SupplyPosition, number>()
-	const allListed = await currentAdvisorTimed('markets-rest', () => fetchAllMarketRows())
+	const shared = await currentAdvisorTimed('markets-rest', () => fetchAllMarketRows())
+	const allListed = options?.extraMarketRows?.length ? [...shared, ...options.extraMarketRows] : shared
 
 	let devInspectMs = 0
 	let miningMs = 0
@@ -1513,6 +1538,7 @@ export async function getCurrentPositions(
 				sCoinType: '',
 				suppliedAmount: amount,
 				currentAmount: amount,
+				receiptRaw: String(dep.ctoken_amount),
 				earnedInterest: 0,
 				earnedInterestUSD: 0,
 				supplyAPR: baseKnown
@@ -1619,6 +1645,7 @@ export async function getCurrentPositions(
 		}
 
 		if (mined.status === 'unavailable') {
+			rewardsKnown = false
 			console.warn('[Current] claimable rewards unavailable', ob.obligationObject, mined.reason)
 		} else {
 			for (const row of mined.rows) {
@@ -1745,7 +1772,9 @@ export async function getCurrentPositions(
 			const key = positionKey(s, s.coinType)
 			if (!key || loaded.historyFailed.has(typeKey(marketOf.get(s) ?? ''))) continue
 			seenSupply.add(key)
-			const net = loaded.deposited.get(key) ?? 0
+			// A supply exists only after a deposit: no rows means the API does not index this market, not "deposited 0".
+			const net = loaded.deposited.get(key)
+			if (net == null) continue
 			s.netDeposited = net
 			const px = s.currentAmount > 0 ? s.currentValueUSD / s.currentAmount : listPrice(s.coinType)
 			supplyInterestUSD += (s.currentAmount - net) * px
@@ -1761,7 +1790,8 @@ export async function getCurrentPositions(
 			const key = positionKey(b, b.coinType)
 			if (!key || loaded.historyFailed.has(typeKey(marketOf.get(b) ?? ''))) continue
 			seenBorrow.add(key)
-			const net = loaded.borrowed.get(key) ?? 0
+			const net = loaded.borrowed.get(key)
+			if (net == null) continue
 			b.netBorrowed = net
 			const px = b.currentDebt > 0 ? b.currentDebtUSD / b.currentDebt : listPrice(b.coinType)
 			borrowInterestUSD += (b.currentDebt - net) * px
@@ -1782,7 +1812,7 @@ export async function getCurrentPositions(
 	}
 	}
 
-	return {
+	const book: LendingSnapshot = {
 		supplies,
 		borrows,
 		totalSuppliedUSD,
@@ -1795,6 +1825,7 @@ export async function getCurrentPositions(
 		cashflowUsd,
 		protocol: 'Current',
 	}
+	return { book, rewardsKnown }
 }
 
 import { EMPTY_CURRENT_SNAP } from '@/services/lendingEmptySnaps'
