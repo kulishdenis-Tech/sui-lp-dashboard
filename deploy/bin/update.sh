@@ -16,6 +16,59 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
+BOT_UNIT="sui-lp-autopilot.service"
+BOT_BUILT="$ROOT/_local/autopilot-built.sha"
+
+bot_installed() { [[ "$(systemctl list-unit-files "$BOT_UNIT" 2>/dev/null || true)" == *"$BOT_UNIT"* ]]; }
+
+bot_pid() { systemctl show -p MainPID --value "$BOT_UNIT" 2>/dev/null || echo 0; }
+
+# systemctl needs a polkit/sudo rule per unit; the bot was added later than the others and may have none.
+# It runs as this same user with Restart=always, so stopping the process makes systemd start the new code.
+restart_bot() {
+  if systemctl restart "$BOT_UNIT" 2>/dev/null; then
+    log "autopilot restarted"
+    return 0
+  fi
+  local pid
+  pid="$(bot_pid)"
+  if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -TERM "$pid" 2>/dev/null; then
+    log "autopilot: no right to restart the unit — stopped pid $pid, systemd starts it again"
+    return 0
+  fi
+  log "WARN: autopilot not restarted (not running, or no rights)"
+}
+
+build_bot() {
+  log "build autopilot"
+  if (cd "$ROOT" && npm run build:autopilot); then
+    mkdir -p "$ROOT/_local" && git -C "$ROOT" rev-parse HEAD > "$BOT_BUILT"
+  else
+    log "WARN: autopilot build failed"
+    return 1
+  fi
+}
+
+# True when the running bot started before its code was built.
+bot_is_stale() {
+  local pid age built
+  pid="$(bot_pid)"
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  age="$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')"
+  [[ "$age" =~ ^[0-9]+$ ]] || return 1
+  built="$(stat -c %Y "$BOT_BUILT" 2>/dev/null || echo 0)"
+  (( $(date +%s) - age < built ))
+}
+
+# Runs on every timer tick: a bot left on old code (failed build or restart) is caught within 10 min.
+heal_bot() {
+  bot_installed || return 0
+  if [[ "$(cat "$BOT_BUILT" 2>/dev/null || true)" != "$(git rev-parse HEAD)" ]]; then
+    build_bot || return 0
+  fi
+  if bot_is_stale; then restart_bot; fi
+}
+
 cd "$ROOT"
 
 if [[ ! -d .git ]]; then
@@ -32,6 +85,7 @@ LOCAL="$(git rev-parse HEAD)"
 REMOTE="$(git rev-parse origin/master)"
 if [[ "$LOCAL" == "$REMOTE" ]]; then
   log "already up to date"
+  heal_bot
   exit 0
 fi
 
@@ -56,15 +110,14 @@ log "build"
 (cd "$TRACKER" && npm run build) || rollback "build failed"
 
 # Autopilot bot (read-only :5191 — live Cetus fees, Build/Markets). Non-fatal: the dashboard works without it.
-if systemctl list-unit-files sui-lp-autopilot.service >/dev/null 2>&1; then
-  log "build autopilot"
-  (cd "$ROOT" && npm run build:autopilot) || log "WARN: autopilot build failed"
+if bot_installed; then
+  build_bot || true
 fi
 
 log "restart dashboard + worker"
 systemctl restart sui-lp-dashboard.service || rollback "dashboard restart failed"
 systemctl restart sui-lp-worker.service || log "WARN: worker restart failed (may be disabled)"
-systemctl restart sui-lp-autopilot.service 2>/dev/null || log "WARN: autopilot not restarted (unit missing or disabled)"
+if bot_installed; then restart_bot; fi
 
 # Give serve:prod a moment to bind :4173
 sleep 3
