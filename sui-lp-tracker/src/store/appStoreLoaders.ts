@@ -137,6 +137,13 @@ export async function getCurrentMultiplyVaultPositions(
 	return m.getCurrentMultiplyVaultPositions(address, opts)
 }
 
+export async function readNewPositionHistory(
+	...args: Parameters<typeof import('@/services/newPositionHistory').readNewPositionHistory>
+) {
+	const m = await import('@/services/newPositionHistory')
+	return m.readNewPositionHistory(...args)
+}
+
 export async function enrichAllCetusOpenPositions(
 	...args: Parameters<
 		typeof import('@/services/cetusOpenEnrichment').enrichAllCetusOpenPositions

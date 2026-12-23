@@ -12,7 +12,11 @@ const DB_NAME = 'sui_lp_closed_snapshot'
 const STORE_NAME = 'closed_by_wallet'
 const DB_VERSION = 1
 
+/** Bump when closed rows are computed differently: older local rows are dropped and rebuilt. */
+export const CLOSED_SNAPSHOT_PARSER = 2
+
 export type ClosedPositionsSnapshot = {
+	parser?: number
 	/** Primary key — normalised wallet address */
 	id: string
 	walletNorm: string
@@ -79,6 +83,7 @@ export async function loadClosedPositionsSnapshot(
 			db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(id),
 		)
 		if (!row || !Array.isArray((row as ClosedPositionsSnapshot).positions)) return null
+		if ((row as ClosedPositionsSnapshot).parser !== CLOSED_SNAPSHOT_PARSER) return null
 		return row as ClosedPositionsSnapshot
 	} catch {
 		return null
@@ -94,6 +99,7 @@ export async function saveClosedPositionsSnapshot(
 	const snap: ClosedPositionsSnapshot = {
 		id,
 		walletNorm: id,
+		parser: CLOSED_SNAPSHOT_PARSER,
 		positions,
 		eventsById,
 		updatedAt: Date.now(),

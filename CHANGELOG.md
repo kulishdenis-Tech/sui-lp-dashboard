@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.16.0
+
+Loading
+
+- The dashboard opens on the server's data. The worker already reads the whole portfolio every ~90 s, so the browser takes that state (one request) instead of scanning the chain itself (~250 requests, ~30 s). A live scan still runs on Refresh Data, after a transaction, and when the server state is missing, partial or older than 5 min. Open tabs pick up a newer server state every 2 min.
+- The worker adds deposits, claims and PnL from the stored LP history, so rows arrive complete. A position opened minutes ago gets its history from the wallet's latest events (1–6 requests).
+- JavaScript for the first screen is about half: protocol SDKs and the signing drawer load only when used, tiny chunks are merged, and the route's files are requested together with the entry. Fonts are served by the dashboard itself. The portfolio request starts before the code has arrived.
+- Portfolio history: 1.8 MB → ~60 kB per load, incremental after the first; every API answer is compressed; connections stay open longer.
+- Markets and the pool picker show the last lists at once and refresh behind (the bot keeps lists for 15 min; the pool a deposit is built for is still always read live).
+- After a deploy an open tab reloads itself when it needs a file of the old version, instead of showing an error.
+
+Fixed numbers
+
+- Closed Cetus DLMM positions showed almost the whole deposit as a loss (−$9,955, −$10,044…): the withdrawal sits inside the close event and was not read. The history sync rebuilds these rows once.
+- Lending earnings on claim days included the Multiply vault's rewards (counted under Vault as well). Each book now reports only its own claims; past days are corrected the same way.
+- "Unclaimed" on Overview and mobile Home is LP + Vault + Lending, with the split below it (it was LP only). Suilend and Scallop risk and rewards are included on mobile too.
+- Vault money is listed under its own provider, not under Cetus. Vault APR in the table includes the reward APR, as in the summary.
+- A Cetus history scan that failed once stayed "incomplete" for good; it is now repeated and cleared. "Scan incomplete" on Closed no longer marks open positions as incomplete.
+- The local snapshot writer no longer stores rows restored from the cache as a new measurement.
+
+Small things
+
+- One health factor colour scale everywhere, no "Closed (2)" before the list has loaded, recovery certificates are not "empty positions", "Fresh" is not an attention item, readable price axis for cheap tokens, `>-$0.01` no longer turns into an arrow, no red "-0.00%", network fee in SUI instead of MIST, token icons in Activity, Balance headers line up with the numbers.
+
 ## 2.15.5
 
 - The worker keeps the Autopilot bot on the deployed code: after each deploy (and every 30 min) it rebuilds the bot when its source or the lockfile changed and stops a process older than the build; systemd starts the new one. Before, a dashboard update could leave the bot on old Cetus addresses, so Collect / Withdraw / Close kept failing. A failed build keeps the old bot running.

@@ -29,6 +29,20 @@ export async function ensureWatchedWallets(): Promise<string[]> {
 	return [...set]
 }
 
+const ALLOWED_TTL_MS = 10 * 60_000
+let allowed: { at: number; set: Promise<Set<string>> } | null = null
+
+/** `ensureWatchedWallets` for request handlers: three database round trips once per 10 min, not per request. */
+export function allowedWallets(now = Date.now()): Promise<Set<string>> {
+	if (allowed && now - allowed.at < ALLOWED_TTL_MS) return allowed.set
+	const set = ensureWatchedWallets().then((list) => new Set(list))
+	allowed = { at: now, set }
+	set.catch(() => {
+		if (allowed?.set === set) allowed = null
+	})
+	return set
+}
+
 /** SELECT-only merge of env + `watched_wallets` â€” never upsert/delete/update that table. */
 export async function listWatchedWalletsReadOnly(): Promise<string[]> {
 	const fromEnv = parseWatchWalletsFromEnv()

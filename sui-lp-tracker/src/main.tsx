@@ -39,6 +39,20 @@ createRoot(el).render(
 	</StrictMode>,
 )
 
+// After a deploy an open tab may ask for a chunk that no longer exists. Load the new version instead of
+// showing an error; at most once a minute, so a real outage does not loop.
+window.addEventListener('vite:preloadError', (event) => {
+	try {
+		const last = Number(sessionStorage.getItem('suilp.chunkReload') ?? 0)
+		if (Date.now() - last < 60_000) return
+		sessionStorage.setItem('suilp.chunkReload', String(Date.now()))
+	} catch {
+		return
+	}
+	event.preventDefault()
+	window.location.reload()
+})
+
 // Instant re-open: cache the app shell (see public/sw.js). Production only.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 	window.addEventListener('load', () => {

@@ -12,6 +12,7 @@ import {
 	CURRENT_PROTOCOL_APP_ID,
 	CURRENT_PROTOCOL_PKG,
 	getCurrentClaimGroups,
+	getCurrentPositions,
 	readClaimableMining,
 	type ClaimTarget,
 } from '@/services/currentService'
@@ -204,7 +205,12 @@ export function pushCurrentClaimCall(
 }
 
 async function addCurrentClaims(tx: Transaction, address: string): Promise<void> {
-	const groups = getCurrentClaimGroups(address)
+	let groups = getCurrentClaimGroups(address)
+	if (groups.length === 0) {
+		// The screen was filled from the server's state: read the obligations now.
+		await getCurrentPositions(address, { skipCashflow: true })
+		groups = getCurrentClaimGroups(address)
+	}
 	if (groups.length === 0) throw new Error('Current: no positions found (refresh data)')
 	let calls = 0
 	for (const g of groups) {

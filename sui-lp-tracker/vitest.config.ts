@@ -27,6 +27,7 @@ export default defineConfig({
 			'src/**/*.test.tsx',
 			'harness/**/*.test.ts',
 			'vite.config.load.test.ts',
+			'vite-plugin-chunks.test.ts',
 		],
 		exclude: ['**/*.live.test.ts', '**/node_modules/**'],
 	},

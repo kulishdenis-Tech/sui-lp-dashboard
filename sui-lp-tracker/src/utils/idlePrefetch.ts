@@ -6,6 +6,7 @@
 type Loader = () => Promise<unknown>
 
 const desktop: Loader[] = [
+	() => import('@/components/portfolioHistory/PortfolioChart'),
 	() => import('@/components/balance/BalanceDashboard'),
 	() => import('@/components/positions/LpModule'),
 	() => import('@/components/lending/LendingModule'),
@@ -14,6 +15,7 @@ const desktop: Loader[] = [
 ]
 
 const mobile: Loader[] = [
+	() => import('@/components/portfolioHistory/PortfolioChart'),
 	() => import('@/components/balance/BalanceDashboard'),
 	() => import('@/components/positions/LpModule'),
 	() => import('@/components/lending/LendingModule'),

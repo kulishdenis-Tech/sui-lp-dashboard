@@ -127,6 +127,7 @@ export function MarketsPage() {
 			<h2 className="text-lg font-semibold tracking-tight text-slate-100">Markets · SUI/USDC</h2>
 			<p className="mt-0.5 text-xs text-slate-500">
 				{visible.length} pools{hidden > 0 ? ` · ${hidden} low-liquidity hidden` : ''}
+				{loading && allPools.length > 0 ? ' · updating…' : ''}
 			</p>
 
 			<div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Sort by">

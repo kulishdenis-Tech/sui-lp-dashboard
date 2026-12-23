@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	emptyPositionClaimableUsd,
+	isCompensationCertificate,
 	isEmptyLpPosition,
 	isZeroLiquidity,
 	resolveLifecycleStatus,
@@ -46,5 +47,15 @@ describe('lpLifecycle', () => {
 			expect(resolveLifecycleStatus(f.liquidity)).toBe('empty')
 			expect(isEmptyLpPosition(f)).toBe(true)
 		}
+	})
+})
+
+describe('isCompensationCertificate', () => {
+	const p = { protocol: 'cetus' as const, cetusCloseLocked: true, liquidity: '0', lifecycleStatus: 'empty' as const }
+	it('only an emptied Cetus position that cannot be closed', () => {
+		expect(isCompensationCertificate(p)).toBe(true)
+		expect(isCompensationCertificate({ ...p, cetusCloseLocked: false })).toBe(false)
+		expect(isCompensationCertificate({ ...p, liquidity: '10', lifecycleStatus: 'active' })).toBe(false)
+		expect(isCompensationCertificate({ ...p, protocol: 'bluefin' })).toBe(false)
 	})
 })

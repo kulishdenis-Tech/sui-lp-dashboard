@@ -109,17 +109,21 @@ export async function readWalletRewardClaims(
 	const wanted = new Set(obligationIds.map(normId))
 	const byObligation = new Map<string, ObligationClaims>()
 	if (wanted.size === 0) return { status: 'complete', byObligation }
-	const bucket = new Map<string, EventLike[]>()
+	let bucket = new Map<string, EventLike[]>()
 	// Fast path: sender + claim event type filters server-side, so only claim events are paged.
 	// If the package id is not the event's defining package the typed query returns nothing:
 	// then fall back to the full sender scan below (never trust an empty typed result as "no claims").
-	const typed = await scanClaims({ SenderAndMoveEventType: { sender: owner, type: `${CURRENT_EVENT_PKG}${CLAIM_STRUCT}` } }, wanted, bucket)
-	const useTyped = typed.ok && [...bucket.values()].some((l) => l.length > 0)
-	if (!useTyped) bucket.clear()
+	const typed = await typedWalletClaims(owner)
+	for (const id of wanted) {
+		const list = typed.byObligation.get(id)
+		if (list?.length) bucket.set(id, list)
+	}
+	const useTyped = typed.scan.ok && bucket.size > 0
+	if (!useTyped) bucket = new Map()
 	if (process.env.VITEST !== 'true' && process.env.SUI_LP_ADVISOR_DEV_TIMING === '1') {
 		console.log(`[current-multiply] claims scan path: ${useTyped ? 'typed' : 'full-sender-fallback'}`)
 	}
-	const scanned = useTyped ? typed : await scanClaims({ Sender: owner }, wanted, bucket)
+	const scanned = useTyped ? typed.scan : await scanClaims({ Sender: owner }, wanted, bucket)
 	if (!scanned.ok) {
 		console.warn('[current-multiply] reward claim history unavailable', scanned.error)
 		return { status: 'unavailable', byObligation }
@@ -131,11 +135,57 @@ export async function readWalletRewardClaims(
 	return { status: scanned.partial ? 'partial' : 'complete', byObligation }
 }
 
+type ScanOutcome = { ok: true; partial: boolean } | { ok: false; error: unknown; partial: boolean }
+
+/** Claim events of every obligation the wallet owns. Lending and Multiply reads share one scan. */
+const TYPED_TTL_MS = 20_000
+const typedScans = new Map<string, { at: number; run: Promise<{ scan: ScanOutcome; byObligation: Map<string, EventLike[]> }> }>()
+
+export function clearRewardClaimCache(): void {
+	typedScans.clear()
+	lastLendingClaims.clear()
+}
+
+function typedWalletClaims(owner: string): Promise<{ scan: ScanOutcome; byObligation: Map<string, EventLike[]> }> {
+	const key = normId(owner)
+	const hit = typedScans.get(key)
+	if (hit && Date.now() - hit.at < TYPED_TTL_MS) return hit.run
+	const run = (async () => {
+		const byObligation = new Map<string, EventLike[]>()
+		const scan = await scanClaims(
+			{ SenderAndMoveEventType: { sender: owner, type: `${CURRENT_EVENT_PKG}${CLAIM_STRUCT}` } },
+			null,
+			byObligation,
+		)
+		if (!scan.ok) typedScans.delete(key)
+		return { scan, byObligation }
+	})()
+	typedScans.set(key, { at: Date.now(), run })
+	return run
+}
+
+const lastLendingClaims = new Map<string, RawRewardClaim[]>()
+
+/**
+ * Rewards claimed by the wallet's lending obligations only. Current's history API sums a whole
+ * transaction, so a claim made together with a Multiply vault also carried the vault's rewards, and the
+ * same dollars were counted once under Vault and once more under Lending.
+ * Null: the chain could not be read and there is no earlier answer.
+ */
+export async function readLendingRewardClaims(owner: string, obligationIds: readonly string[]): Promise<RawRewardClaim[] | null> {
+	const key = `${normId(owner)}|${obligationIds.map(normId).sort().join(',')}`
+	const { scan, byObligation } = await typedWalletClaims(owner)
+	if (!scan.ok || scan.partial || byObligation.size === 0) return lastLendingClaims.get(key) ?? null
+	const claims = obligationIds.flatMap((id) => claimsForObligation(byObligation.get(normId(id)) ?? [], id).events)
+	lastLendingClaims.set(key, claims)
+	return claims
+}
+
 async function scanClaims(
 	query: Record<string, unknown>,
-	wanted: Set<string>,
+	wanted: Set<string> | null,
 	bucket: Map<string, EventLike[]>,
-): Promise<{ ok: true; partial: boolean } | { ok: false; error: unknown; partial: boolean }> {
+): Promise<ScanOutcome> {
 	// GraphQL pages use an opaque string. The client type still says EventId.
 	let cursor: string | undefined
 	let partial = false
@@ -150,7 +200,7 @@ async function scanClaims(
 			for (const event of res.data) {
 				const json = asRecord(event.parsedJson)
 				const obligation = typeof json?.obligation === 'string' ? normId(json.obligation) : ''
-				if (!wanted.has(obligation)) continue
+				if (!obligation || (wanted && !wanted.has(obligation))) continue
 				const list = bucket.get(obligation) ?? []
 				list.push({
 					type: event.type,

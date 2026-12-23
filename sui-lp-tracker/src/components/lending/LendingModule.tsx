@@ -738,7 +738,7 @@ function ProtocolSection({
 				<StatCard
 					label="Health Factor"
 					value={hfText}
-					valueClass={hf == null ? 'text-slate-500' : hfColor(hf)}
+					valueClass={hf == null ? 'text-slate-500' : hfColor(hf, snapshot.protocol)}
 					tip={
 						snapshot.protocol === 'Current'
 							? 'Per Current market (isolated). Shown: lowest HF among markets with debt. No debt → ∞. Below 1 → liquidation risk.'

@@ -161,7 +161,7 @@ function Protocol({
 				<Tile name="Supplied" value={formatUSDAdaptive(snapshot.totalSuppliedUSD)} cls="text-emerald-300" />
 				<Tile name="Borrowed" value={formatUSDAdaptive(snapshot.totalBorrowedUSD)} cls="text-red-300" />
 				<Tile name="Net value" value={formatUSDAdaptive(snapshot.netValueUSD)} />
-				<Tile name="Health factor" value={hfText} cls={hf == null ? 'text-slate-500' : hfColor(hf)} />
+				<Tile name="Health factor" value={hfText} cls={hf == null ? 'text-slate-500' : hfColor(hf, snapshot.protocol)} />
 			</div>
 
 			{hasBorrows && liquidationUSD > 0 ? <LimitBar usedPct={limitUsedPct} /> : null}

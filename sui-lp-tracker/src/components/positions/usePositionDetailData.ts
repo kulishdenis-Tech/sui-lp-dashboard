@@ -25,6 +25,11 @@ function eventTotalUsd(ev: PositionEvent): number {
 	return (ev.valueUsdA ?? 0) + (ev.valueUsdB ?? 0)
 }
 
+/** Rounding noise would print as a red "-0.00%". */
+function withoutNoise(pct: number | null): number | null {
+	return pct != null && Math.abs(pct) < 0.005 ? 0 : pct
+}
+
 /** Shared data/derivation for position detail (desktop + mobile UIs). */
 export function usePositionDetailData() {
 	const { positionId: rawId } = useParams<{ positionId: string }>()
@@ -347,13 +352,11 @@ export function usePositionDetailData() {
 			: null
 	const dailyEarningsUsd = useMemo(() => {
 		if (!position || !showMetrics) return null
-		if (detailFromClosed) {
-			return avgDailyLifetimeEarningsUsd(position)
-		}
-		return position.status === 'out_of_range' ? 0 : avgDailyLifetimeEarningsUsd(position)
-	}, [position, showMetrics, detailFromClosed])
+		// Average over the position's life, as on the LP list: leaving the range does not erase it.
+		return avgDailyLifetimeEarningsUsd(position)
+	}, [position, showMetrics])
 
-	const ilPctVsHodl = useMemo(() => {
+	const ilPctRaw = useMemo(() => {
 		if (!position || !showMetrics) return null
 		if (detailFromClosed || settledEmpty) {
 			// Closed, and an empty NFT whose principal is already out:
@@ -379,8 +382,9 @@ export function usePositionDetailData() {
 		if (!showHodlLiquidity || hodlTotalUsd == null) return null
 		return liquidityVsHodlIlPct(position.currentValueUSD, hodlTotalUsd)
 	}, [detailFromClosed, settledEmpty, position, showMetrics, showHodlLiquidity, hodlTotalUsd, closedRec])
+	const ilPctVsHodl = withoutNoise(ilPctRaw)
 
-	const vsHodlRoiPct = useMemo(() => {
+	const vsHodlRoiRaw = useMemo(() => {
 		if (!position || !showMetrics) return null
 		if (!Number.isFinite(position.vsHodlDeltaUSD)) return null
 		if (detailFromClosed) {
@@ -393,6 +397,7 @@ export function usePositionDetailData() {
 		if (!showHodlLiquidity || hodlTotalUsd == null || hodlTotalUsd <= 0) return null
 		return (position.vsHodlDeltaUSD / hodlTotalUsd) * 100
 	}, [position, showMetrics, detailFromClosed, showHodlLiquidity, hodlTotalUsd])
+	const vsHodlRoiPct = withoutNoise(vsHodlRoiRaw)
 
 	const liquidityLegUsd = useMemo(() => {
 		if (!position) return null

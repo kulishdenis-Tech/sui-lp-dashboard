@@ -15,7 +15,9 @@ import { isLpPositionHistoryEnriched, lpProtocolUsesOnChainHistory } from '@/uti
 import { CascadeManageMenu } from '@/pages/autopilot/CascadeManageMenu'
 import { groupRememberedCascades } from '@/pages/autopilot/groupRememberedCascades'
 import { classifyLpBand } from '@/pages/overviewLab/overviewMetrics'
-import { describeUnsupportedType } from '@/utils/unsupportedLp'
+import { ScanNotice } from '@/components/positions/ScanNotice'
+import { isCompensationCertificate } from '@/utils/lpLifecycle'
+import { describeUnsupportedType, isNonClmmInventoryPosition } from '@/utils/unsupportedLp'
 
 type View = 'open' | 'vaults' | 'closed'
 
@@ -129,9 +131,11 @@ export function LpPage() {
 		[open],
 	)
 	const lpInventoryIncomplete = useAppStore((s) => s.lpInventoryIncomplete)
+	const lpInventoryIncompleteReason = useAppStore((s) => s.lpInventoryIncompleteReason)
 	const protocols = useMemo(() => {
 		const set = new Set<string>()
-		for (const p of open) set.add(p.protocol)
+		// Inventory stubs have their own block below; "unsupported" is not a protocol to filter by.
+		for (const p of open) if (!isNonClmmInventoryPosition(p)) set.add(p.protocol)
 		return [...set].sort()
 	}, [open])
 
@@ -147,7 +151,10 @@ export function LpPage() {
 		[filtered],
 	)
 	const groups = useMemo(() => groupRememberedCascades(active, openDigestByPosId), [active, openDigestByPosId])
-	const empty = useMemo(() => filtered.filter((p) => classifyLpBand(p) === 'empty'), [filtered])
+	const empty = useMemo(
+		() => filtered.filter((p) => classifyLpBand(p) === 'empty' && !isCompensationCertificate(p)),
+		[filtered],
+	)
 
 	const total = active.reduce((s, p) => s + positionValueUsd(p), 0)
 	const unclaimed = active.reduce((s, p) => s + (p.unclaimedFeeUSD || 0) + (p.unclaimedRewardUSD || 0), 0)
@@ -181,11 +188,7 @@ export function LpPage() {
 	return (
 		<main className="space-y-3 px-4 pb-6 pt-4">
 			{error ? <p className="text-sm text-red-400">{error}</p> : null}
-			{lpInventoryIncomplete ? (
-				<p className="text-sm text-amber-300/90" role="status">
-					scan incomplete
-				</p>
-			) : null}
+			<ScanNotice incomplete={lpInventoryIncomplete} reason={lpInventoryIncompleteReason} />
 
 			<div className="grid grid-cols-3 gap-2">
 				{[

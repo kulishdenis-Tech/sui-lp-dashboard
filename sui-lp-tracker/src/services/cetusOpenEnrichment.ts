@@ -13,6 +13,24 @@ export type CetusEnrichRow = {
 	merged: Partial<OpenPosition>
 }
 
+/** Chain events use the pool's coin order; a "swapped" position is shown the other way round. */
+export function displayOrientation(p: Pick<OpenPosition, 'cetusSwapped'>, list: PositionEvent[]): PositionEvent[] {
+	if (!p.cetusSwapped) return list
+	return list.map((e) => ({
+		...e,
+		tokenAAmount: e.tokenBAmount,
+		tokenBAmount: e.tokenAAmount,
+		feeAmountA: e.feeAmountB,
+		feeAmountB: e.feeAmountA,
+		priceA_USD: e.priceB_USD,
+		priceB_USD: e.priceA_USD,
+		valueUsdA: e.valueUsdB,
+		valueUsdB: e.valueUsdA,
+		quoteAsOfUnixSecA: e.quoteAsOfUnixSecB,
+		quoteAsOfUnixSecB: e.quoteAsOfUnixSecA,
+	}))
+}
+
 /**
  * Один wallet Sender scan на batch, потім enrichment по позиціях (Pass2 TX лише якщо немає deposit).
  */
@@ -57,24 +75,8 @@ export async function enrichAllCetusOpenPositions(
 					err instanceof Error ? err.message : err,
 				)
 			}
-			const orient = (list: PositionEvent[]): PositionEvent[] => {
-				if (!p.cetusSwapped) return list
-				return list.map((e) => ({
-					...e,
-					tokenAAmount: e.tokenBAmount,
-					tokenBAmount: e.tokenAAmount,
-					feeAmountA: e.feeAmountB,
-					feeAmountB: e.feeAmountA,
-					priceA_USD: e.priceB_USD,
-					priceB_USD: e.priceA_USD,
-					valueUsdA: e.valueUsdB,
-					valueUsdB: e.valueUsdA,
-					quoteAsOfUnixSecA: e.quoteAsOfUnixSecB,
-					quoteAsOfUnixSecB: e.quoteAsOfUnixSecA,
-				}))
-			}
 			// Seed is already in display orientation. Swap only the fresh scan.
-			let evs = mergeLpHistoryEvents(seeded, orient(scanned))
+			let evs = mergeLpHistoryEvents(seeded, displayOrientation(p, scanned))
 
 			if (!evs.some((e) => e.type === 'add_liquidity')) {
 				try {
@@ -85,7 +87,7 @@ export async function enrichAllCetusOpenPositions(
 						origDecB,
 					)
 					if (txEvs.length > 0) {
-						evs = mergeLpHistoryEvents(evs, orient(txEvs))
+						evs = mergeLpHistoryEvents(evs, displayOrientation(p, txEvs))
 					}
 				} catch (err2) {
 					console.warn(

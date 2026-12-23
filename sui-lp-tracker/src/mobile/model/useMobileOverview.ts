@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useCurrentAccount } from '@mysten/dapp-kit-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/appStore'
+import { claimableNow } from '@/utils/claimable'
 import { getEffectiveWalletAddress } from '@/utils/walletAddress'
 import { isNativeSuiCoinType } from '@/utils/suiCoinType'
 import { isChartableSnapshot } from '@/utils/snapshotCompleteness'
@@ -44,6 +45,8 @@ export function useMobileOverview() {
 			lendingSnapshot: st.lendingSnapshot,
 			naviSnapshot: st.naviSnapshot,
 			currentSnapshot: st.currentSnapshot,
+			suilendSnapshot: st.suilendSnapshot,
+			scallopSnapshot: st.scallopSnapshot,
 			isLoadingLending: st.isLoadingLending,
 			lastLoadError: st.lastLoadError,
 			lendingError: st.lendingError,
@@ -126,19 +129,22 @@ export function useMobileOverview() {
 					buildLendingAttentionItems([
 						{ snap: s.lendingSnapshot, label: 'AlphaLend', protocol: 'AlphaLend' },
 						{ snap: s.naviSnapshot, label: 'Navi', protocol: 'Navi' },
+						{ snap: s.suilendSnapshot, label: 'Suilend', protocol: 'Suilend' },
+						{ snap: s.scallopSnapshot, label: 'Scallop', protocol: 'Scallop' },
 					]),
 					buildRangeExceptionItems(s.openPositions),
 				),
 			),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[riskRows, s.openPositions, s.lendingSnapshot, s.naviSnapshot, walletAddr],
+		[riskRows, s.openPositions, s.lendingSnapshot, s.naviSnapshot, s.suilendSnapshot, s.scallopSnapshot, walletAddr],
 	)
 
 	const debtParts = useMemo(
 		() => overviewDebtParts([s.lendingSnapshot, s.naviSnapshot, s.currentSnapshot], riskPositions),
 		[s.lendingSnapshot, s.naviSnapshot, s.currentSnapshot, riskPositions],
 	)
-	const lendingSnaps = [s.lendingSnapshot, s.naviSnapshot, s.currentSnapshot]
+	const lendingSnaps = [s.lendingSnapshot, s.naviSnapshot, s.currentSnapshot, s.suilendSnapshot, s.scallopSnapshot]
+	const claimable = claimableNow(kpis.unclaimedUSD, s.openPositions, lendingSnaps)
 	const sum = (get: (x: (typeof lendingSnaps)[number]) => number | null | undefined): number | null => {
 		if (!lendingSnaps.some((x) => x != null) && !s.isLoadingLending) return null
 		const vals = lendingSnaps.map(get).filter((v): v is number => Number.isFinite(v as number))
@@ -149,6 +155,7 @@ export function useMobileOverview() {
 	const totalDebt = overviewTotalDebt(borrowed, debtParts.multiplyUSD)
 
 	return {
+		claimable,
 		walletAddr,
 		manualViewAddress,
 		sources,

@@ -6,6 +6,7 @@ export function buildLendingCashflowUsd(input: {
 	claimedRewardsUSD: number
 	unclaimedRewardsUSD: number
 	usedSpotPrice: boolean
+	claimsExact?: boolean
 }): LendingCashflowUsd {
 	const realizedUSD =
 		input.supplyInterestUSD - input.borrowInterestUSD + input.claimedRewardsUSD
@@ -18,6 +19,7 @@ export function buildLendingCashflowUsd(input: {
 		realizedUSD,
 		resultUSD,
 		usedSpotPrice: input.usedSpotPrice,
+		...(input.claimsExact === undefined ? {} : { claimsExact: input.claimsExact }),
 	}
 }
 

@@ -635,3 +635,21 @@ describe("overviewMetrics", () => {
     expect(kpis.netLendingUSD).toBe(0);
   });
 });
+
+describe("vaults and certificates in the overview", () => {
+  it("puts vault money under its own provider, not under Cetus", () => {
+    const rows = computeProtocolAllocation([
+      pos({ id: "lp", currentValueUSD: 100, unclaimedFeeUSD: 0, unclaimedRewardUSD: 0 }),
+      pos({ id: "h", currentValueUSD: 50, unclaimedFeeUSD: 0, unclaimedRewardUSD: 0, cetusVault: { provider: "Haedal" } as OpenPosition["cetusVault"] }),
+    ]);
+    expect(Object.fromEntries(rows.map((r) => [r.protocol, r.usd]))).toEqual({ cetus: 100, "haedal-vault": 50 });
+  });
+
+  it("does not count a recovery certificate as an empty position", () => {
+    const list = [
+      pos({ id: "lp", currentValueUSD: 100 }),
+      pos({ id: "cert", liquidity: "0", lifecycleStatus: "empty", cetusCloseLocked: true }),
+    ];
+    expect(countLpFilters(list).empty).toBe(0);
+  });
+});

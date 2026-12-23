@@ -191,6 +191,8 @@ export type CetusBurnedPositionSeed = {
 	coinTypeB: string
 	lowerTick: number
 	upperTick: number
+	/** Bin pool (DLMM): its close event uses `position_id`, and the CLMM pool read has no fee tier for it. */
+	dlmm?: boolean
 }
 
 /**
@@ -260,7 +262,8 @@ export function cetusBurnedSeedsFromWalletMap(
 			lowerTick = 0
 			upperTick = 0
 		}
-		out.push({ objectId: pid, poolId, coinTypeA, coinTypeB, lowerTick, upperTick })
+		const dlmm = typeof closePj.position_id === 'string' && closePj.position == null
+		out.push({ objectId: pid, poolId, coinTypeA, coinTypeB, lowerTick, upperTick, ...(dlmm ? { dlmm } : {}) })
 	}
 	return out
 }
@@ -302,6 +305,40 @@ type RawEvent = {
 	parsedJson?: unknown
 	id?: { eventSeq: string; txDigest: string }
 	timestampMs?: string | number | null
+}
+
+/**
+ * One raw event → the position events it stands for.
+ *
+ * A DLMM `ClosePositionEvent` also carries the withdrawn amounts and the last fees; there is no separate
+ * RemoveLiquidity / CollectFee event in that transaction. Without them a closed DLMM position looked like
+ * a −100% loss.
+ */
+export function parseCetusEvents(
+	ev: RawEvent,
+	txDigest: string,
+	timestampSec: number,
+	positionIdNorm: string,
+	tokenADecimals: number,
+	tokenBDecimals: number,
+): PositionEvent[] {
+	const main = parseCetusEvent(ev, txDigest, timestampSec, positionIdNorm, tokenADecimals, tokenBDecimals)
+	if (!main) return []
+	if (main.type !== 'close_position') return [main]
+	const pj = ev.parsedJson as Parsed
+	const amountA = rawToHuman(readU64String(pj.total_amount_a), tokenADecimals)
+	const amountB = rawToHuman(readU64String(pj.total_amount_b), tokenBDecimals)
+	const feeA = rawToHuman(readU64String(pj.fee_a), tokenADecimals)
+	const feeB = rawToHuman(readU64String(pj.fee_b), tokenBDecimals)
+	const out: PositionEvent[] = []
+	if (amountA > 0 || amountB > 0) {
+		out.push({ ...main, id: `${main.id}:remove`, type: 'remove_liquidity', tokenAAmount: amountA, tokenBAmount: amountB })
+	}
+	if (feeA > 0 || feeB > 0) {
+		out.push({ ...main, id: `${main.id}:fee`, type: 'collect_fee', feeAmountA: feeA, feeAmountB: feeB })
+	}
+	out.push(main)
+	return out
 }
 
 /**
@@ -406,7 +443,7 @@ export function parseCetusEvent(
 // Reward decimals hydration
 // ---------------------------------------------------------------------------
 
-async function hydrateCetusRewardAmounts(events: PositionEvent[]): Promise<void> {
+export async function hydrateCetusRewardAmounts(events: PositionEvent[]): Promise<void> {
 	const need = events.filter(
 		(e) => e.type === 'collect_reward' && e.rewardRawAmount && e.rewardCoinType,
 	)
@@ -585,6 +622,9 @@ export type CetusWalletScanResult = {
 	pageCursor?: { eventSeq: string; txDigest: string } | null
 }
 
+/** Wallets whose partial cache was already rescanned in this session. */
+const healedWallets = new Set<string>()
+
 export async function scanCetusWalletEvents(
 	walletAddress: string,
 ): Promise<Map<string, ChainEventLike[]>> {
@@ -647,7 +687,14 @@ async function _scanCetusWalletEventsInner(
 	let pagesScanned = 0
 	/** Set to true if any page timed out — prevents saving empty results to IDB */
 	let senderScanTimedOut = false
-	let historyPartial = cached?.historyPartial === true || resumeCursor != null
+	/**
+	 * A cache marked partial (one failed page long ago) used to stay partial for good: warm scans only
+	 * look at recent events. Rescan the whole history once per session; a clean pass clears the mark.
+	 */
+	const healing = cacheUsable && cached?.historyPartial === true && resumeCursor == null && !healedWallets.has(walletNorm)
+	if (healing) healedWallets.add(walletNorm)
+	const warm = cached != null && !healing
+	let historyPartial = healing ? false : cached?.historyPartial === true || resumeCursor != null
 	if (resumeCursor) {
 		console.log(
 			`[cetus-scan] resuming Sender from saved page_cap cursor ${resumeCursor.txDigest.slice(0, 10)}…`,
@@ -657,21 +704,24 @@ async function _scanCetusWalletEventsInner(
 	const PAGE_TIMEOUT_MS = 12_000
 
 	let criticalTypedEmpty: boolean
+	let windowComplete = false
 	try {
 		const typed = await querySenderAndMoveEventTypes(walletAddress, CETUS_TYPED_EVENT_PATHS, {
-			maxPagesPerType: cached ? MAX_CETUS_DELTA_PAGES : Math.min(MAX_EVENT_PAGES, 40),
+			maxPagesPerType: warm ? MAX_CETUS_DELTA_PAGES : Math.min(MAX_EVENT_PAGES, 40),
 			pageSize: EVENTS_PER_PAGE,
-			stopBeforeTsSec: cached ? cutoffTs : undefined,
+			stopBeforeTsSec: warm ? cutoffTs : undefined,
 		})
 		if (typed.partial) historyPartial = true
+		windowComplete = typed.via === 'sender'
 		for (const ev of typed.events) {
 			if (!isCetusLpEventType(ev.type)) continue
 			newEvents.push(ev)
 		}
-		criticalTypedEmpty = typed.emptyTypes.some(isCriticalEmptyTypedPath)
+		// A complete wallet window proves "no new events"; only per-type queries can miss a renamed type.
+		criticalTypedEmpty = typed.via !== 'sender' && typed.emptyTypes.some(isCriticalEmptyTypedPath)
 		pagesScanned = CETUS_TYPED_EVENT_PATHS.length
 		console.log(
-			`[cetus-scan] typed SenderAndMoveEventType: ${newEvents.length} Cetus LP events (partial=${typed.partial}, emptyCritical=${criticalTypedEmpty}, warm=${cached != null})`,
+			`[cetus-scan] typed SenderAndMoveEventType: ${newEvents.length} Cetus LP events (partial=${typed.partial}, via=${typed.via}, warm=${warm})`,
 		)
 	} catch (e) {
 		console.warn('[cetus-scan] typed scan failed — falling back to Sender-only', e)
@@ -680,9 +730,11 @@ async function _scanCetusWalletEventsInner(
 
 	// Fallback: wallet-wide Sender when all typed empty OR a critical V2 type returned 0
 	// (do not wait for "all typed empty" — CollectFee alone must not skip RemoveLiquidityV2).
-	const needSenderFallback = newEvents.length === 0 || criticalTypedEmpty
+	const needSenderFallback =
+		(newEvents.length === 0 && !windowComplete) || criticalTypedEmpty || resumeCursor != null
 	if (needSenderFallback) {
-		const fallbackPages = cached ? MAX_CETUS_DELTA_PAGES : scanPages
+		const fallbackPages = warm ? MAX_CETUS_DELTA_PAGES : scanPages
+		let pageFailed = false
 		const seenKeys = new Set(
 			newEvents.map((ev) => `${ev.id?.txDigest ?? ''}|${ev.id?.eventSeq ?? '0'}|${ev.type}`),
 		)
@@ -705,7 +757,8 @@ async function _scanCetusWalletEventsInner(
 				for (const ev of r.data) {
 					if (!isCetusLpEventType(ev.type)) continue
 					const tsSec = ev.timestampMs != null ? parseInt(String(ev.timestampMs), 10) / 1000 : 0
-					if (cached && tsSec < cutoffTs) {
+					// A resumed scan walks older pages on purpose: the warm cutoff would stop it at once.
+					if (warm && resumeCursor == null && tsSec < cutoffTs) {
 						reachedCutoff = true
 						break
 					}
@@ -721,8 +774,14 @@ async function _scanCetusWalletEventsInner(
 			} catch (e) {
 				if (String((e as Error)?.message).includes('timeout')) senderScanTimedOut = true
 				historyPartial = true
+				pageFailed = true
 				break
 			}
+		}
+		// The resumed scan reached the first transaction: the history is complete now.
+		if (resumeCursor != null && !hasMore && !pageFailed) {
+			historyPartial = false
+			cursor = null
 		}
 		if (historyPartial && cursor?.eventSeq && cursor?.txDigest) {
 			saveCetusPageCursor(walletNorm, { eventSeq: cursor.eventSeq, txDigest: cursor.txDigest })
@@ -736,7 +795,7 @@ async function _scanCetusWalletEventsInner(
 
 	// Nothing new on warm start — return cached map as-is (no IDB write needed).
 	// If a page_cap resume cursor is pending, keep going so the next pages are fetched.
-	if (newEvents.length === 0 && cacheUsable && !resumeCursor) {
+	if (newEvents.length === 0 && cacheUsable && !resumeCursor && !healing) {
 		console.log(
 			`[cetus-scan] Warm start: returning ${baseEvByPos.size} cached positions, keys:`,
 			[...baseEvByPos.keys()].map((k) => k.slice(0, 16)),
@@ -886,8 +945,8 @@ export async function scanCetusPositionEvents(
 	for (const ev of rawEvs) {
 		const tsSec = ev.timestampMs ? parseInt(String(ev.timestampMs), 10) / 1000 : 0
 		const txDigest = ev.id.txDigest
-		const pe = parseCetusEvent(ev as RawEvent, txDigest, tsSec, posNorm, tokenADecimals, tokenBDecimals)
-		if (pe && !seen.has(pe.id)) {
+		for (const pe of parseCetusEvents(ev as RawEvent, txDigest, tsSec, posNorm, tokenADecimals, tokenBDecimals)) {
+			if (seen.has(pe.id)) continue
 			seen.add(pe.id)
 			events.push(pe)
 		}
@@ -1001,8 +1060,8 @@ export async function scanCetusPositionEventsByWalletTxs(
 	for (const ev of rawEvs) {
 		const tsSec = ev.timestampMs ? parseInt(String(ev.timestampMs), 10) / 1000 : 0
 		const txDigest = ev.id?.txDigest ?? ''
-		const pe = parseCetusEvent(ev, txDigest, tsSec, posNorm, tokenADecimals, tokenBDecimals)
-		if (pe && !seen.has(pe.id)) {
+		for (const pe of parseCetusEvents(ev, txDigest, tsSec, posNorm, tokenADecimals, tokenBDecimals)) {
+			if (seen.has(pe.id)) continue
 			seen.add(pe.id)
 			events.push(pe)
 		}

@@ -274,6 +274,7 @@ export async function getCetusClosedPositions(
 		await fillCetusSeedCoinTypes(burnedSeeds, { forceRetry: true })
 	}
 
+	const dlmmIds = new Set(burnedSeeds.filter((s) => s.dlmm).map((s) => s.objectId))
 	const seen = new Set<string>()
 	/** objectIds whose coin types are SUI placeholders (pool meta miss) — not real pairs. */
 	const placeholderCoinIds = new Set<string>()
@@ -451,7 +452,7 @@ export async function getCetusClosedPositions(
 					: 0
 
 			const feeRate = pool?.feeRate ?? 0
-			const feeLbl = feeLabelFromFrac(feeRate)
+			const feeLbl = feeRate > 0 || !dlmmIds.has(pos.objectId) ? feeLabelFromFrac(feeRate) : 'DLMM'
 
 			const pxA = spotPriceSafe(finalSpotsMap.get(pos.coinTypeA)?.price)
 			const pxB = spotPriceSafe(finalSpotsMap.get(pos.coinTypeB)?.price)

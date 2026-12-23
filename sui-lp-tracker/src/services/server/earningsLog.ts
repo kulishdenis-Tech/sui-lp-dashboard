@@ -32,6 +32,8 @@ export type LpSamplePosition = {
 	uF?: number | null
 	uR?: number | null
 	claimed?: number | null
+	/** 1: claims from the stored LP history are included in `earned`. */
+	hist?: 1
 	valueUSD: number
 	priceMin: number | null
 	priceMax: number | null
@@ -83,6 +85,8 @@ export type LendingBookSample = {
 	rwTok?: Record<string, [number, number]>
 	/** Rewards already claimed, USD at claim time. */
 	clUSD?: number
+	/** 2: `clUSD` holds this book's own claims. Older Current samples also carry Multiply vault claims. */
+	clV?: 2
 }
 
 /** Unclaimed rewards grouped by coin: coinType → [coins, USD per coin]. */
@@ -251,6 +255,7 @@ export function buildEarningsSample(
 			pair: p.pair,
 			band,
 			earned: fin(totalLifetimeEarningsUsdOrNull(p)),
+			...(claimedEarningsUsdOrNull(p) != null ? { hist: 1 as const } : {}),
 			...(() => {
 				const u = unclaimedIncomeMetric(p)
 				return u.complete
@@ -278,11 +283,13 @@ export function buildEarningsSample(
 			apr: b.netAPR != null && Number.isFinite(b.netAPR) ? b.netAPR * 100 : null,
 			rewardsUSD: (b.rewardsToClaim ?? []).reduce((a, r) => a + (fin(r.valueUSD) ?? 0), 0),
 			itok: b.cashflowUsd ? lendingInterestTokens(b) : undefined,
-			rwUSD: b.cashflowUsd
+			rwUSD: b.cashflowUsd && b.cashflowUsd.claimsExact !== false
 				? (fin(b.cashflowUsd.claimedRewardsUSD) ?? 0) + (b.rewardsToClaim ?? []).reduce((a, r) => a + (fin(r.valueUSD) ?? 0), 0)
 				: undefined,
 			rwTok: b.cashflowUsd ? rewardCoins(b.rewardsToClaim ?? [], (r) => [r.coinType, r.amount, r.valueUSD]) : undefined,
-			clUSD: b.cashflowUsd ? (fin(b.cashflowUsd.claimedRewardsUSD) ?? 0) : undefined,
+			...(b.cashflowUsd && b.cashflowUsd.claimsExact !== false
+				? { clUSD: fin(b.cashflowUsd.claimedRewardsUSD) ?? 0, ...(b.cashflowUsd.claimsExact ? { clV: 2 as const } : {}) }
+				: {}),
 		})
 	}
 	return { ts: now, net: totals.net, walletUSD: totals.walletUSD, lpUSD: totals.lpUSD, lendingNetUSD: totals.lendingNetUSD, positions: out, lending, vaults }
@@ -324,10 +331,15 @@ export function sampleAtOrBefore(list: readonly EarningsSample[], target: number
 /** Earned between two samples for one position (clamped ≥ 0; null if unknown / position is new). */
 export function earnedDelta(from: EarningsSample | null, to: EarningsSample | null, id: string): number | null {
 	if (!from || !to) return null
-	const a = from.positions.find((p) => p.id === id)?.earned
-	const b = to.positions.find((p) => p.id === id)?.earned
-	if (a == null || b == null) return null
-	return Math.max(0, b - a)
+	const a = from.positions.find((p) => p.id === id)
+	const b = to.positions.find((p) => p.id === id)
+	if (a?.earned == null || b?.earned == null) return null
+	if (a.hist !== b.hist) {
+		// History appeared (or was unavailable) in between: old claims are not new income.
+		if (a.uF == null || a.uR == null || b.uF == null || b.uR == null) return null
+		return Math.max(0, b.uF + b.uR - (a.uF + a.uR))
+	}
+	return Math.max(0, b.earned - a.earned)
 }
 
 /** Total earned between two samples across positions known in both. */
@@ -359,6 +371,32 @@ export function outOfRangeForMs(list: readonly EarningsSample[], id: string, now
 
 export type LendingEarned = { usd: number; estimated: boolean }
 
+/** Vault rewards claimed so far (USD), over the vaults present in both samples. */
+function vaultClaims(from: EarningsSample, to: EarningsSample): { before: number; after: number } {
+	let before = 0
+	let after = 0
+	for (const v of to.vaults ?? []) {
+		const a = from.vaults?.find((x) => x.id === v.id)
+		if (a?.claimed == null || v.claimed == null) continue
+		before += a.claimed
+		after += v.claimed
+	}
+	return { before, after }
+}
+
+/**
+ * Rewards this book claimed between two samples, USD. Older Current samples summed whole claim
+ * transactions, vault rewards included; those are taken out because the vault reports them itself.
+ */
+export function claimedBetween(from: EarningsSample, to: EarningsSample, a: LendingBookSample, b: LendingBookSample): number | null {
+	if (a.clUSD == null || b.clUSD == null) return null
+	if (b.id !== 'current' || (a.clV === 2 && b.clV === 2)) return b.clUSD - a.clUSD
+	const vault = vaultClaims(from, to)
+	if (a.clV !== 2 && b.clV !== 2) return b.clUSD - a.clUSD - Math.max(0, vault.after - vault.before)
+	// The sample where the old total turns into the new one: compare like with like, never a negative step.
+	return Math.max(0, b.clUSD - (a.clUSD - vault.before))
+}
+
 /**
  * Interest + rewards earned by one lending book between two samples.
  * Uses the cumulative cashflow difference; falls back to the protocol's daily estimate when the
@@ -373,10 +411,12 @@ export function lendingEarned(from: EarningsSample | null, to: EarningsSample | 
 	const cap = Math.max(1, b.netUSD) * 0.05 * Math.max(spanDays, 0.1)
 	// Measured, snapshot to snapshot: interest added to the deposits (coins) − interest added to the debt
 	// (coins), at this snapshot's prices, plus rewards for supplying and borrowing (claimed + unclaimed).
-	const coinRewards =
-		a?.rwTok && b.rwTok && a.clUSD != null && b.clUSD != null ? rewardCoinsDelta(a.rwTok, b.rwTok, a.clUSD, b.clUSD) : null
+	const claimed = a ? claimedBetween(from, to, a, b) : null
+	const coinRewards = a?.rwTok && b.rwTok && claimed != null ? rewardCoinsDelta(a.rwTok, b.rwTok, 0, claimed) : null
 	if (a?.itok && b.itok && (coinRewards != null || (a.rwUSD != null && b.rwUSD != null))) {
-		let d = coinRewards ?? b.rwUSD! - a.rwUSD!
+		// USD totals (older samples): swap the raw claimed difference for the corrected one.
+		const rawClaimed = a.clUSD != null && b.clUSD != null ? b.clUSD - a.clUSD : 0
+		let d = coinRewards ?? b.rwUSD! - a.rwUSD! - rawClaimed + (claimed ?? 0)
 		for (const [k, [amt, px]] of Object.entries(b.itok)) {
 			const before = a.itok[k]
 			if (!before) continue // opened in between: no baseline yet

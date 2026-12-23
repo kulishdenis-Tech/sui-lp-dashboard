@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { TokenIconOkx } from '@/components/positions/TokenIconOkx'
 import { useWalletLabel } from '@/config/walletNicknameStore'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
+import { useAppStore } from '@/store/appStore'
 import { isJunkToken } from '@/config/junkTokens'
 import { HARDCODED_VERIFIED } from '@/config/hardcodedVerifiedCoins'
 import { SUISCAN_TX } from '@/utils/constants'
@@ -705,11 +706,25 @@ function ActivityRow({ tx, onOpen }: { tx: ActivityTransaction; onOpen: () => vo
 	)
 }
 
+/** Icons the balance and lending rows already carry (DEEP, NS…): history lines only have the coin type. */
+function useKnownIcons(): (coinType: string) => string | undefined {
+	const tokens = useAppStore((s) => s.tokenBalances)
+	const book = useAppStore((s) => s.currentSnapshot)
+	return useMemo(() => {
+		const urls = new Map<string, string>()
+		for (const x of [...tokens, ...(book?.supplies ?? []), ...(book?.borrows ?? [])]) {
+			if (x.iconUrl) urls.set(normalizeCoinTypeForMatch(x.coinType), x.iconUrl)
+		}
+		return (coinType) => urls.get(normalizeCoinTypeForMatch(coinType))
+	}, [tokens, book])
+}
+
 function AssetChanges({ tx }: { tx: ActivityTransaction }) {
 	const lines = tx.walletChanges.filter(
 		(c) => !walletSuiChangeIsNetworkFee(tx, c.coinType, c.amountRaw),
 	)
 	const shown = lines.slice(0, 2)
+	const iconFor = useKnownIcons()
 	if (shown.length === 0) return <span className="text-slate-500">Amount unavailable</span>
 	return (
 		<div className="space-y-1">
@@ -719,7 +734,7 @@ function AssetChanges({ tx }: { tx: ActivityTransaction }) {
 				const neg = line.amountRaw.startsWith('-')
 				return (
 					<div key={line.coinType + line.amountRaw} className="flex items-center gap-2">
-						<TokenIconOkx coinType={line.coinType} symbol={meta.symbol} />
+						<TokenIconOkx coinType={line.coinType} symbol={meta.symbol} chainIconUrl={iconFor(line.coinType)} />
 						<span className={`font-mono text-sm ${meta.decimals == null ? 'text-slate-400' : neg ? 'text-rose-300' : 'text-emerald-300'}`}>
 							{shownText}{meta.decimals != null ? ` ${meta.symbol}` : ''}
 						</span>
@@ -757,6 +772,7 @@ function ActivityDrawer({
 			document.body.style.overflow = prev
 		}
 	}, [onClose])
+	const iconFor = useKnownIcons()
 	// Portal + явний z-index: `z-drawer` не є утилітою Tailwind (шар ховався під мобільною шапкою z-30).
 	return createPortal(
 		<div className="fixed inset-0 z-[60] flex justify-end bg-black/40" role="dialog" aria-modal="true" onClick={onClose}>
@@ -773,8 +789,8 @@ function ActivityDrawer({
 					<div className="flex justify-between gap-3"><dt>Checkpoint</dt><dd className="font-mono">{tx.checkpoint ?? '—'}</dd></div>
 					<div className="flex justify-between gap-3"><dt>Sender</dt><dd className="font-mono">{tx.sender ? <NamedAddress address={tx.sender} /> : '—'}</dd></div>
 					<div className="flex justify-between gap-3"><dt>Fee payer</dt><dd className="font-mono">{tx.feePayer ? <NamedAddress address={tx.feePayer} /> : '—'}</dd></div>
-					<div className="flex justify-between gap-3"><dt>Gas budget</dt><dd className="font-mono">{tx.gasBudget ?? '—'}</dd></div>
-					<div className="flex justify-between gap-3"><dt>Network fee</dt><dd className="font-mono">{tx.netFeeRaw ?? '—'} MIST</dd></div>
+					<div className="flex justify-between gap-3"><dt>Gas budget</dt><dd className="font-mono">{tx.gasBudget != null ? `${humanRaw(String(tx.gasBudget), 9)} SUI` : '—'}</dd></div>
+					<div className="flex justify-between gap-3"><dt>Network fee</dt><dd className="font-mono">{tx.netFeeRaw != null ? `${humanRaw(tx.netFeeRaw, 9)} SUI` : '—'}</dd></div>
 				</dl>
 				<h4 className="mb-2 mt-4 text-sm text-slate-200">Actions</h4>
 				<ul className="space-y-2">
@@ -809,7 +825,7 @@ function ActivityDrawer({
 						return (
 							<li key={c.coinType + c.amountRaw} className="flex items-center justify-between gap-2">
 								<span className="inline-flex items-center gap-2">
-									<TokenIconOkx coinType={c.coinType} symbol={meta.symbol} />
+									<TokenIconOkx coinType={c.coinType} symbol={meta.symbol} chainIconUrl={iconFor(c.coinType)} />
 									{meta.symbol}
 								</span>
 								<span className="text-right font-mono text-xs text-slate-300">

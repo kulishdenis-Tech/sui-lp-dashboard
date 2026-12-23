@@ -139,7 +139,7 @@ export function DesignSystemPage() {
 				<Section
 					id="typography"
 					title="Typography"
-					lead="Main text and headings: Syne via `font-sans` (loaded from Google Fonts in index.html). Numbers and addresses: `font-mono` maps to the `--font-mono` token (JetBrains Mono + fallback stack)."
+					lead="Main text and headings: Syne via `font-sans` (self-hosted, `src/fonts.css`). Numbers and addresses: `font-mono` maps to the `--font-mono` token (JetBrains Mono + fallback stack)."
 				>
 					<div className="rounded-lg border border-slate-800 bg-slate-950/60 p-5">
 						<div className="space-y-4">

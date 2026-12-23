@@ -16,7 +16,7 @@ import {
 	PORTFOLIO_STATE_SCHEMA,
 	type PortfolioStateSnapshot,
 } from '@/store/portfolioStateCache'
-import type { LendingSnapshot, OpenPosition } from '@/types'
+import type { LendingSnapshot, OpenPosition, PositionEvent } from '@/types'
 
 export type PortfolioStateCacheFile = {
 	version: 1
@@ -59,7 +59,7 @@ export function writePortfolioStateCache(file: string, cache: PortfolioStateCach
  */
 export function buildPortfolioState(
 	wallet: string,
-	loaded: { full: PortfolioSnapshotResult; positions: OpenPosition[] },
+	loaded: { full: PortfolioSnapshotResult; positions: OpenPosition[]; eventsById?: Record<string, PositionEvent[]> },
 	now = Date.now(),
 	/** Accept an incomplete load (flagged lpInventoryIncomplete) — used only when no saved state exists yet. */
 	allowIncomplete = false,
@@ -109,6 +109,7 @@ export function buildPortfolioState(
 		netWorth: computeNetWorth(raw.tokenBalances, positions, merged, raw.walletVisibleUSD),
 		lpInventoryIncomplete: full.incomplete,
 		lpInventoryIncompleteReason: full.incomplete ? 'worker: partial load' : null,
+		...(loaded.eventsById && Object.keys(loaded.eventsById).length > 0 ? { eventsById: loaded.eventsById } : {}),
 	}
 }
 

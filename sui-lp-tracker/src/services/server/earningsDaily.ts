@@ -67,8 +67,10 @@ export function withHighWaterMarks(sorted: readonly EarningsSample[]): EarningsS
 		}),
 		positions: smp.positions.map((p) => {
 			if (p.earned == null) return p
-			const hi = Math.max(lpHigh.get(p.id) ?? -Infinity, p.earned)
-			lpHigh.set(p.id, hi)
+			// Totals with and without claimed history are different counters.
+			const key = `${p.id}|${p.hist ?? 0}`
+			const hi = Math.max(lpHigh.get(key) ?? -Infinity, p.earned)
+			lpHigh.set(key, hi)
 			return hi === p.earned ? p : { ...p, earned: hi }
 		}),
 		vaults: smp.vaults?.map((v) => {

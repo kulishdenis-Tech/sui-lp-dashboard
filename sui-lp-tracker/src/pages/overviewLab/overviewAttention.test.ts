@@ -198,7 +198,7 @@ describe('overviewAttention', () => {
 			{ id: 'lend-hf-p0', severity: 'critical', kind: 'action', title: 'P0', detail: '' },
 		])
 		expect(ordered.map((item) => item.title)).toEqual(['P0', 'Warning', 'Out of range', 'Near edge'])
-		expect(staleAttentionLabel([])).toBe('STALE · none')
+		expect(staleAttentionLabel([])).toBeNull()
 		expect(staleAttentionLabel([{ status: 'ok', label: 'LP' }, { status: 'stale', label: 'Wallet' }])).toBe(
 			'STALE · Wallet',
 		)

@@ -12,11 +12,12 @@ import { AftermathFarmsSection } from '@/components/positions/AftermathFarmsSect
 import { CetusVaultsSection } from '@/components/positions/CetusVaultsSection'
 import { VaultSummaryStrip } from '@/components/positions/VaultSummaryStrip'
 import { CurrentMultiplySummaryStrip } from '@/components/positions/CurrentMultiplySummaryStrip'
+import { ScanNotice } from '@/components/positions/ScanNotice'
 import { SkeletonCard } from '@/components/ui/SkeletonCard'
 import { Spinner } from '@/components/ui/Spinner'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
 import { describeUnsupportedType, isNonClmmInventoryPosition } from '@/utils/unsupportedLp'
-import { isEmptyLpPosition } from '@/utils/lpLifecycle'
+import { isCompensationCertificate, isEmptyLpPosition } from '@/utils/lpLifecycle'
 import { formatUSD } from '@/utils/formatting'
 import { useClosedPositionsLoader, useLpLiveEnrichment } from '@/components/positions/useLpModuleData'
 
@@ -28,6 +29,8 @@ export function LpModule() {
 	const filter = useAppStore((s) => s.protocolFilter)
 	const lpInventoryIncomplete = useAppStore((s) => s.lpInventoryIncomplete)
 	const lpInventoryIncompleteReason = useAppStore((s) => s.lpInventoryIncompleteReason)
+	const closedScanReason = useAppStore((s) => s.closedScanReason)
+	const closedScanIncomplete = closedScanReason != null
 	const location = useLocation()
 	const [view, setView] = useState<LpView>(
 		(location.state as { lpView?: LpView } | null)?.lpView ?? 'open',
@@ -86,7 +89,7 @@ export function LpModule() {
 	)
 	/** Cetus post-hack compensation certificates: emptied by Cetus, cannot be closed on-chain → shown under Closed. */
 	const compensationClosed = useMemo(
-		() => open.filter((p) => p.protocol === 'cetus' && p.cetusCloseLocked === true && isEmptyLpPosition(p)),
+		() => open.filter(isCompensationCertificate),
 		[open],
 	)
 	const clmmOpen = useMemo(
@@ -142,10 +145,10 @@ export function LpModule() {
 	)
 
 	const closedTabLabel = useMemo(() => {
-		// Don't show "Closed (…)" before the first fetch — show plain "Closed" until data arrives.
-		if (closed.length > 0 || compensationClosed.length > 0) return String(closedFilteredCount)
+		// Plain "Closed" until the list is loaded: certificates alone would read as "2 closed positions".
+		if (closed.length > 0 || (view === 'closed' && !isLoadingClosed)) return String(closedFilteredCount)
 		return ''
-	}, [closed.length, compensationClosed.length, closedFilteredCount])
+	}, [closed.length, view, isLoadingClosed, closedFilteredCount])
 
 	const clmmFiltered = clmmShown.filter((p) => filter === 'all' || p.protocol === filter)
 	const showClmmSection = filter !== 'aftermath'
@@ -163,14 +166,9 @@ export function LpModule() {
 		<section className={`min-w-0${isRefreshing ? ' opacity-90 transition-opacity' : ''}`}>
 			<ProtocolFilter />
 			{error ? <p className="text-sm text-red-400">{error}</p> : null}
-			{lpInventoryIncomplete ? (
-				<p
-					className="mb-2 text-sm text-amber-300/90"
-					title={lpInventoryIncompleteReason ?? undefined}
-					role="status"
-				>
-					scan incomplete
-				</p>
+			<ScanNotice incomplete={lpInventoryIncomplete} reason={lpInventoryIncompleteReason} />
+			{view === 'closed' && !isLoadingClosed ? (
+				<ScanNotice incomplete={closedScanIncomplete} reason={closedScanReason} closed />
 			) : null}
 
 			<div className="mb-4 flex flex-wrap items-center gap-2">

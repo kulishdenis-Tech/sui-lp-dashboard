@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useWalletNicknames } from '@/config/walletNicknameStore'
 import { getClientWatchWallets } from '@/config/watchWallets'
-import { getCurrentPositions } from '@/services/currentService'
-import { getCurrentMultiplyVaultPositions } from '@/services/currentMultiplyVaultsService'
+import { fetchSharedServerState, serverStateIsFresh } from '@/store/portfolioStateCache'
+import { useAppStore } from '@/store/appStore'
 import type { LendingSnapshot, OpenPosition } from '@/types'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
 import { shortAddress } from '@/utils/formatting'
@@ -20,6 +20,29 @@ interface CachedWatchRisk {
 
 /** Last successful watch-wallet books. Overview unmounts on tab change, so the next visit would otherwise paint an empty Risk table until the refetch lands. */
 const watchRiskCache = new Map<string, CachedWatchRisk>()
+
+/** The other wallet's Current book: the server already has it; the chain read is the fallback. */
+async function readWatchWallet(addr: string): Promise<{ addr: string; snap: LendingSnapshot | null; multiply: OpenPosition[] }> {
+	const state = await fetchSharedServerState(addr).catch(() => null)
+	if (state && serverStateIsFresh(state)) {
+		return { addr, snap: state.currentSnapshot, multiply: state.openPositions.filter(isCurrentMultiplyVaultPosition) }
+	}
+	const [current, vaults] = await Promise.all([
+		import('@/services/currentService'),
+		import('@/services/currentMultiplyVaultsService'),
+	])
+	const [snap, multiply] = await Promise.all([
+		current.getCurrentPositions(addr).catch((error: unknown) => {
+			console.warn('[overview-risk] Current read failed for a watch wallet', error)
+			return null
+		}),
+		vaults.getCurrentMultiplyVaultPositions(addr).catch((error: unknown) => {
+			console.warn('[overview-risk] Multiplier read failed for a watch wallet', error)
+			return [] as OpenPosition[]
+		}),
+	])
+	return { addr, snap, multiply }
+}
 
 export interface WatchWalletRisk {
 	books: OverviewWalletBook[]
@@ -62,6 +85,8 @@ export function useWatchWalletRiskBooks(
 		setExtraMultiplyOwner(hit?.extraMultiplyOwner ?? {})
 	}
 	const { wallets: nicknameWallets } = useWalletNicknames()
+	/** Moves every 5 min while the page is refreshed: the other wallet's risk must not freeze at first load. */
+	const refreshTick = useAppStore((s) => Math.floor((s.lendingLastUpdated ?? 0) / 300_000))
 
 	useEffect(() => {
 		if (isLoadingLending) return
@@ -74,21 +99,7 @@ export function useWatchWalletRiskBooks(
 			return
 		}
 		let cancelled = false
-		void Promise.all(
-			others.map(async (addr) => {
-				const [snap, multiply] = await Promise.all([
-					getCurrentPositions(addr).catch((error: unknown) => {
-						console.warn('[overview-risk] Current read failed for a watch wallet', error)
-						return null
-					}),
-					getCurrentMultiplyVaultPositions(addr).catch((error: unknown) => {
-						console.warn('[overview-risk] Multiplier read failed for a watch wallet', error)
-						return [] as OpenPosition[]
-					}),
-				])
-				return { addr, snap, multiply }
-			}),
-		).then((rows) => {
+		void Promise.all(others.map(readWatchWallet)).then((rows) => {
 			if (cancelled) return
 			const prev = watchRiskCache.get(addressKey)
 			const next: Record<string, LendingSnapshot | null> = {}
@@ -113,7 +124,7 @@ export function useWatchWalletRiskBooks(
 		return () => {
 			cancelled = true
 		}
-	}, [active, addresses, isLoadingLending])
+	}, [active, addresses, addressKey, isLoadingLending, refreshTick])
 
 	const books = useMemo(() => {
 		const nameOf = (addr: string) =>

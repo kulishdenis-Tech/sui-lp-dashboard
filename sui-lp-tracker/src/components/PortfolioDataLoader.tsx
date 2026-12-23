@@ -2,11 +2,14 @@ import { useEffect, useRef } from 'react'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
 import { hydratePortfolioFromCache, useAppStore } from '@/store/appStore'
 
-const AUTO_REFRESH_MS = 5 * 60 * 1000 // 5 min — aligns with spot-price mem-cache TTL
+/** The server state is one small request: poll it at about the worker's pace. */
+const SERVER_POLL_MS = 2 * 60 * 1000
+/** Without it (server worker away, wallet not monitored) every refresh is a full chain scan. */
+const LIVE_REFRESH_MS = 5 * 60 * 1000
 /** Returning to the tab/app after this long triggers an immediate refresh. */
 const RESUME_REFRESH_MS = 30 * 1000
 
-/** Loads balances + positions + lending after wallet connection, then auto-refreshes every 5 min. */
+/** Loads balances + positions + lending after wallet connection, then keeps them fresh. */
 export function PortfolioDataLoader() {
 	const { address, isConnected } = useWalletAuth()
 	const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -42,8 +45,12 @@ export function PortfolioDataLoader() {
 		document.addEventListener('visibilitychange', onVisible)
 		window.addEventListener('pageshow', onVisible)
 
-		// Auto-refresh every 5 min (no forced price refresh — let the 5-min cache expire naturally)
-		intervalRef.current = setInterval(load, AUTO_REFRESH_MS)
+		intervalRef.current = setInterval(() => {
+			if (document.visibilityState !== 'visible') return
+			const live = useAppStore.getState().portfolioSource === 'live'
+			if (live && Date.now() - lastLoadAt < LIVE_REFRESH_MS) return
+			load()
+		}, SERVER_POLL_MS)
 
 		return () => {
 			cancelled = true

@@ -27,5 +27,5 @@ export default function handler(req: VercelReq, res: VercelRes) {
 		return
 	}
 	res.setHeader('Cache-Control', 'no-store')
-	res.status(200).json(state)
+	res.status(200).json({ ...state, ageMs: Math.max(0, Date.now() - state.savedAt) })
 }

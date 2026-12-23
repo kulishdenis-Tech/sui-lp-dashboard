@@ -21,67 +21,118 @@ export function dexMeta(protocol: ProtocolId): {
 	return { lpProtocol: 'cetus', amm: 'CLMM', title: 'Cetus CLMM' }
 }
 
-/** Module cache — survives StrictMode remount; avoids blank "Loading…" forever. */
+/** One shared copy: survives StrictMode remounts and route changes, and is saved for the next visit. */
 type MarketsCache = {
 	clmm: PoolRow[]
 	dlmm: PoolRow[]
 	bluefin: PoolRow[]
+	/** OKX / reference SUI price that came with the lists. */
+	marketPrice: number | null
 	atMs: number
 }
 let marketsCache: MarketsCache | null = null
 let marketsInflight: Promise<void> | null = null
 
 const CACHE_TTL_MS = 60_000
+/** Older saved lists are not painted: TVL and APR would mislead. */
+const SAVED_MAX_AGE_MS = 6 * 60 * 60_000
+const SAVED_KEY = 'suilp.markets.v1'
+/** The server answers at once with a list up to 15 min old and re-reads it behind; ask again for the new one. */
+const SERVER_STALE_MS = 90_000
+const SERVER_REREAD_MS = 9_000
 
-function patchMarketsCache( partial: Partial<Omit<MarketsCache, 'atMs'>>): void {
+function currentCache(): MarketsCache | null {
+	if (marketsCache) return marketsCache
+	try {
+		const saved = JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null') as MarketsCache | null
+		if (
+			saved &&
+			Date.now() - saved.atMs < SAVED_MAX_AGE_MS &&
+			[saved.clmm, saved.dlmm, saved.bluefin].every(Array.isArray)
+		) {
+			marketsCache = saved
+		}
+	} catch {
+		/* storage unavailable or damaged */
+	}
+	return marketsCache
+}
+
+function patchMarketsCache(partial: Partial<MarketsCache>): MarketsCache {
+	const prev = currentCache()
 	marketsCache = {
-		clmm: marketsCache?.clmm ?? [],
-		dlmm: marketsCache?.dlmm ?? [],
-		bluefin: marketsCache?.bluefin ?? [],
+		clmm: prev?.clmm ?? [],
+		dlmm: prev?.dlmm ?? [],
+		bluefin: prev?.bluefin ?? [],
+		marketPrice: prev?.marketPrice ?? null,
+		// The age moves only when a whole round has finished, see `loadAllPools`.
+		atMs: prev?.atMs ?? 0,
 		...partial,
-		atMs: Date.now(),
 	}
+	return marketsCache
 }
 
-async function fetchProtocolPools(protocol: ProtocolId): Promise<PoolRow[]> {
+async function fetchProtocolPools(
+	protocol: ProtocolId,
+): Promise<{ pools: PoolRow[]; ageMs: number; marketPrice: number | null }> {
 	const r = await fetch(`/api/autopilot/market?protocol=${protocol}`)
-	const j = (await r.json()) as { pools?: PoolRow[]; error?: string }
+	const j = (await r.json()) as {
+		pools?: PoolRow[]
+		error?: string
+		ageMs?: number
+		marketPriceUsdcPerSui?: number | null
+	}
 	if (!r.ok) throw new Error(j.error ?? `market ${protocol} failed`)
-	return Array.isArray(j.pools) ? j.pools : []
+	return {
+		pools: Array.isArray(j.pools) ? j.pools : [],
+		ageMs: j.ageMs ?? 0,
+		marketPrice: j.marketPriceUsdcPerSui != null && j.marketPriceUsdcPerSui > 0 ? j.marketPriceUsdcPerSui : null,
+	}
 }
 
-/** Shared fetch — progressive; writes module cache even if a subscriber unmounted. */
-function ensureMarketsLoaded(
-	onPatch: (c: MarketsCache) => void,
-	onError: (msg: string) => void,
-): Promise<void> {
-	const fresh = marketsCache && Date.now() - marketsCache.atMs < CACHE_TTL_MS
-	if (fresh && marketsCache) {
-		onPatch(marketsCache)
-		return Promise.resolve()
+const PROTOCOLS = ['clmm', 'dlmm', 'bluefin'] as const
+
+/** One round over the three protocols; every answer is shown as it arrives. */
+async function loadAllPools(onPatch: (c: MarketsCache) => void, onError: (msg: string) => void): Promise<void> {
+	const errors: string[] = []
+	const one = async (protocol: ProtocolId): Promise<number> => {
+		try {
+			const { pools, ageMs, marketPrice } = await fetchProtocolPools(protocol)
+			onPatch(patchMarketsCache({ [protocol]: pools, ...(marketPrice != null ? { marketPrice } : {}) }))
+			return ageMs
+		} catch (e) {
+			errors.push(e instanceof Error ? e.message : String(e))
+			return 0
+		}
 	}
+	const ages = await Promise.all(PROTOCOLS.map(one))
+	const old = PROTOCOLS.filter((_, i) => ages[i] > SERVER_STALE_MS)
+	if (old.length) {
+		await new Promise((r) => setTimeout(r, SERVER_REREAD_MS))
+		await Promise.all(old.map(one))
+	}
+	if (errors.length) {
+		onError(errors.join(' · '))
+		return
+	}
+	const done = patchMarketsCache({ atMs: Date.now() })
+	try {
+		localStorage.setItem(SAVED_KEY, JSON.stringify(done))
+	} catch {
+		/* storage full or unavailable */
+	}
+}
+
+function ensureMarketsLoaded(onPatch: (c: MarketsCache) => void, onError: (msg: string) => void): Promise<void> {
+	const kept = currentCache()
+	if (kept) onPatch(kept)
+	if (kept && Date.now() - kept.atMs < CACHE_TTL_MS) return Promise.resolve()
 	if (marketsInflight) {
 		return marketsInflight.then(() => {
 			if (marketsCache) onPatch(marketsCache)
 		})
 	}
-	marketsInflight = (async () => {
-		const errors: string[] = []
-		await Promise.all(
-			(['clmm', 'dlmm', 'bluefin'] as const).map(async (protocol) => {
-				try {
-					const rows = await fetchProtocolPools(protocol)
-					patchMarketsCache({ [protocol]: rows })
-					if (marketsCache) onPatch({ ...marketsCache })
-				} catch (e) {
-					errors.push(e instanceof Error ? e.message : String(e))
-				}
-			}),
-		)
-		if (errors.length && !marketsCache?.clmm.length && !marketsCache?.dlmm.length && !marketsCache?.bluefin.length) {
-			onError(errors.join(' · '))
-		}
-	})().finally(() => {
+	marketsInflight = loadAllPools(onPatch, onError).finally(() => {
 		marketsInflight = null
 	})
 	return marketsInflight
@@ -103,39 +154,37 @@ export function poolTickValue(p: PoolRow): number | null {
 }
 
 
-export function useMarketPools(): { allPools: PoolRow[]; loading: boolean; error: string | null } {
-	const [clmmPools, setClmmPools] = useState<PoolRow[] | null>(() => marketsCache?.clmm ?? null)
-	const [dlmmPools, setDlmmPools] = useState<PoolRow[] | null>(() => marketsCache?.dlmm ?? null)
-	const [bluefinPools, setBluefinPools] = useState<PoolRow[] | null>(() => marketsCache?.bluefin ?? null)
-	const [loading, setLoading] = useState(
-		() => !(marketsCache && Date.now() - marketsCache.atMs < CACHE_TTL_MS),
-	)
+export function useMarketPools(): {
+	allPools: PoolRow[]
+	marketPrice: number | null
+	loading: boolean
+	error: string | null
+} {
+	const [data, setData] = useState<MarketsCache | null>(currentCache)
+	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState<string | null>(null)
 	useEffect(() => {
 		let cancelled = false
-		const apply = (c: MarketsCache) => {
-			if (cancelled) return
-			setClmmPools(c.clmm)
-			setDlmmPools(c.dlmm)
-			setBluefinPools(c.bluefin)
-			setError(null)
-		}
-		void ensureMarketsLoaded(apply, (msg) => {
-			if (!cancelled) setError(msg)
-		}).finally(() => {
+		void ensureMarketsLoaded(
+			(c) => {
+				if (!cancelled) setData(c)
+			},
+			(msg) => {
+				if (!cancelled) setError(msg)
+			},
+		).finally(() => {
 			if (!cancelled) setLoading(false)
 		})
 		return () => {
 			cancelled = true
 		}
 	}, [])
-	const allPools = useMemo(() => {
-		const rows: PoolRow[] = []
-		for (const p of clmmPools ?? []) rows.push({ ...p, protocol: p.protocol ?? 'clmm' })
-		for (const p of dlmmPools ?? []) rows.push({ ...p, protocol: p.protocol ?? 'dlmm' })
-		for (const p of bluefinPools ?? []) rows.push({ ...p, protocol: p.protocol ?? 'bluefin' })
-		rows.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0))
-		return rows
-	}, [clmmPools, dlmmPools, bluefinPools])
-	return { allPools, loading, error }
+	const allPools = useMemo(
+		() =>
+			PROTOCOLS.flatMap((protocol) => (data?.[protocol] ?? []).map((p) => ({ ...p, protocol: p.protocol ?? protocol }))).sort(
+				(a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0),
+			),
+		[data],
+	)
+	return { allPools, marketPrice: data?.marketPrice ?? null, loading, error }
 }

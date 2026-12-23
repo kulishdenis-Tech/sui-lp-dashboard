@@ -2,10 +2,10 @@
  * usePortfolioHistory — read-only history consumption for Overview.
  * Snapshot persistence lives in `usePortfolioSnapshotWriter` (single AppLayout mount).
  *
- * Stale-while-revalidate: keep showing the last good series until a new load
- * succeeds. Only clear on address change / disconnect (or hard failure with no prior data).
+ * Stale-while-revalidate: the saved series is painted first and stays until a new load succeeds.
+ * One series per wallet; a range is a filter over it, so switching ranges needs no request.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCurrentAccount } from '@mysten/dapp-kit-react'
 import { useAppStore } from '@/store/appStore'
 import { getEffectiveWalletAddress } from '@/utils/walletAddress'
@@ -14,16 +14,8 @@ import {
 	type PortfolioHistoryRange,
 	type PortfolioSnapshot,
 } from '@/services/portfolioSnapshotIdb'
-import {
-	findOutlierSnapshotIds,
-	mergeSnapshotsByBucket,
-	sanitizePortfolioSnapshots,
-} from '@/utils/portfolioSnapshotSanitize'
-import {
-	fetchAllServerSnapshots,
-	fetchServerSnapshots,
-	uploadSnapshotsToServer,
-} from '@/services/serverSnapshotsApi'
+import { mergeSnapshotsByBucket, sanitizePortfolioSnapshots } from '@/utils/portfolioSnapshotSanitize'
+import { loadSnapshotHistory, peekSnapshotHistory } from '@/services/snapshotHistoryClient'
 import { subscribePortfolioHistoryChanged } from '@/hooks/portfolioHistoryEvents'
 
 export type TimeRange = PortfolioHistoryRange
@@ -42,6 +34,8 @@ const RANGE_MS: Record<TimeRange, number> = {
 }
 
 const INTERVAL_MS = 15 * 60 * 1000
+const REFRESH_MS = 5 * 60 * 1000
+const EMPTY: PortfolioSnapshot[] = []
 
 export type PortfolioHistoryResult = {
 	snapshots: PortfolioSnapshot[]
@@ -68,88 +62,39 @@ export function usePortfolioHistory(): PortfolioHistoryResult {
 	const walletAddr = getEffectiveWalletAddress(manualViewAddress, account?.address ?? null)
 
 	const [range, setRange] = useState<TimeRange>('24h')
-	const [snapshots, setSnapshots] = useState<PortfolioSnapshot[]>([])
-	const [allSnapshots, setAllSnapshots] = useState<PortfolioSnapshot[]>([])
+	/** The series belongs to `addr`: after a wallet switch the old one must not be shown. */
+	const [series, setSeries] = useState<{ addr: string; rows: PortfolioSnapshot[] } | null>(() => {
+		const rows = walletAddr ? peekSnapshotHistory(walletAddr) : null
+		return rows && walletAddr ? { addr: walletAddr, rows } : null
+	})
 	const [isLoading, setIsLoading] = useState(true)
-	const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
 	const [loadError, setLoadError] = useState<string | null>(null)
 
 	const loadGenRef = useRef(0)
 	const walletAddrRef = useRef<string | null>(walletAddr)
-	const rangeRef = useRef(range)
-	const loadedAddrRef = useRef<string | null>(null)
-	const allSnapshotsRef = useRef<PortfolioSnapshot[]>([])
 	walletAddrRef.current = walletAddr
-	rangeRef.current = range
-	allSnapshotsRef.current = allSnapshots
 
-	const loadHistory = useCallback(async (addr: string, rangeId: TimeRange, soft = false) => {
+	const loadHistory = useCallback(async (addr: string) => {
 		const myGen = ++loadGenRef.current
-		const isStale = () =>
-			myGen !== loadGenRef.current ||
-			walletAddrRef.current !== addr ||
-			rangeRef.current !== rangeId
-
-		const keepPrior = soft && loadedAddrRef.current === addr && allSnapshotsRef.current.length > 0
-
-		if (!keepPrior) setIsLoading(true)
+		const isStale = () => myGen !== loadGenRef.current || walletAddrRef.current !== addr
+		setIsLoading(true)
 		setLoadError(null)
 		try {
-			const [serverAll, serverRange] = await Promise.all([
-				fetchAllServerSnapshots(addr),
-				fetchServerSnapshots(addr, rangeId),
-			])
-			if (isStale()) return
-
-			const localRaw = await getSnapshots(addr).catch(() => [] as PortfolioSnapshot[])
-			if (isStale()) return
-			const localAll = sanitizePortfolioSnapshots(localRaw)
-
-			if (serverAll && serverAll.length > 0) {
-				const mergedRaw = mergeSnapshotsByBucket(serverAll, localAll)
-				const all = sanitizePortfolioSnapshots(mergedRaw)
+			// Points this browser saved itself (a wallet the server does not monitor, or the server was away).
+			const local = getSnapshots(addr)
+				.catch(() => [] as PortfolioSnapshot[])
+				.then((raw) => sanitizePortfolioSnapshots(raw))
+			const show = async (server: PortfolioSnapshot[]) => {
+				const mine = await local
 				if (isStale()) return
-				setAllSnapshots(all)
-				const now = Date.now()
-				const fromMs = rangeId === 'all' ? 0 : now - RANGE_MS[rangeId]
-				const filtered = filterByRange(all, rangeId, now)
-				const rangeMerged = mergeSnapshotsByBucket(
-					serverRange ?? [],
-					localAll.filter((s) => rangeId === 'all' || (s.ts >= fromMs && s.ts <= now + INTERVAL_MS)),
-				)
-				setSnapshots(
-					sanitizePortfolioSnapshots(rangeMerged.length > 0 ? rangeMerged : filtered),
-				)
-				loadedAddrRef.current = addr
-				setHasLoadedOnce(true)
-
-				const serverIds = new Set(serverAll.map((s) => s.id))
-				const missing = all.filter((s) => !serverIds.has(s.id)).slice(-40)
-				if (missing.length > 0) {
-					void uploadSnapshotsToServer(missing).catch(() => {})
-				}
-				return
+				const rows = mine.length > 0 ? sanitizePortfolioSnapshots(mergeSnapshotsByBucket(server, mine)) : server
+				setSeries({ addr, rows })
 			}
-
-			const outlierIds = findOutlierSnapshotIds(localRaw)
-			const all = sanitizePortfolioSnapshots(
-				outlierIds.length > 0 ? localRaw.filter((s) => !outlierIds.includes(s.id)) : localRaw,
-			)
+			const server = await loadSnapshotHistory(addr, (saved) => void show(saved))
 			if (isStale()) return
-			setAllSnapshots(all)
-			setSnapshots(filterByRange(all, rangeId))
-			loadedAddrRef.current = addr
-			setHasLoadedOnce(true)
+			await show(server ?? [])
 		} catch (e) {
-			if (isStale()) return
-			setLoadError(e instanceof Error ? e.message : 'History load failed')
-			// Soft refresh / prior data: keep last good series visible.
-			if (!keepPrior) {
-				setAllSnapshots([])
-				setSnapshots([])
-				loadedAddrRef.current = null
-				setHasLoadedOnce(false)
-			}
+			if (!isStale()) setLoadError(e instanceof Error ? e.message : 'History load failed')
 		} finally {
 			if (!isStale()) setIsLoading(false)
 		}
@@ -158,75 +103,50 @@ export function usePortfolioHistory(): PortfolioHistoryResult {
 	useEffect(() => {
 		if (!walletAddr) {
 			loadGenRef.current += 1
-			loadedAddrRef.current = null
-			setAllSnapshots([])
-			setSnapshots([])
+			setSeries(null)
 			setIsLoading(false)
-			setHasLoadedOnce(false)
 			setLoadError(null)
 			return
 		}
-
-		const prevLoaded = loadedAddrRef.current
-		if (prevLoaded != null && prevLoaded !== walletAddr) {
-			// Wallet switch — drop the previous address immediately.
-			setAllSnapshots([])
-			setSnapshots([])
-			setHasLoadedOnce(false)
-			setLoadError(null)
-			loadedAddrRef.current = null
-			void loadHistory(walletAddr, range, false)
-			return
-		}
-
-		if (prevLoaded === walletAddr) {
-			// Same address (range change / remount): keep series, refilter, soft reload.
-			setSnapshots(filterByRange(allSnapshotsRef.current, range))
-			void loadHistory(walletAddr, range, true)
-			return
-		}
-
-		// First load for this address in this hook instance.
-		void loadHistory(walletAddr, range, false)
-	}, [range, walletAddr, loadHistory])
-
-	// Writer saved a point — soft reload (do not blank the chart).
-	useEffect(() => {
-		if (!walletAddr) return
-		return subscribePortfolioHistoryChanged((addr) => {
-			if (addr !== walletAddrRef.current) return
-			void loadHistory(addr, rangeRef.current, true)
-		})
+		void loadHistory(walletAddr)
 	}, [walletAddr, loadHistory])
 
-	// Back to the app (PWA from home screen / tab switch): refetch the series quietly.
+	// New points: this browser saved one, the tab is visible again, or a few minutes passed.
 	useEffect(() => {
 		if (!walletAddr) return
-		let last = Date.now()
 		const refresh = () => {
-			if (document.visibilityState !== 'visible') return
-			if (Date.now() - last < 20_000) return
-			last = Date.now()
-			void loadHistory(walletAddr, rangeRef.current, true)
+			if (document.visibilityState === 'visible') void loadHistory(walletAddr)
 		}
+		const unsubscribe = subscribePortfolioHistoryChanged((addr) => {
+			if (addr === walletAddrRef.current) void loadHistory(addr)
+		})
 		document.addEventListener('visibilitychange', refresh)
 		window.addEventListener('pageshow', refresh)
+		const timer = window.setInterval(refresh, REFRESH_MS)
 		return () => {
+			unsubscribe()
 			document.removeEventListener('visibilitychange', refresh)
 			window.removeEventListener('pageshow', refresh)
+			window.clearInterval(timer)
 		}
 	}, [walletAddr, loadHistory])
 
 	const reload = useCallback(() => {
-		if (!walletAddrRef.current) return
-		const soft = loadedAddrRef.current === walletAddrRef.current && allSnapshotsRef.current.length > 0
-		void loadHistory(walletAddrRef.current, rangeRef.current, soft)
+		if (walletAddrRef.current) void loadHistory(walletAddrRef.current)
 	}, [loadHistory])
 
+	const allSnapshots = useMemo(
+		() => (series && series.addr === walletAddr ? series.rows : EMPTY),
+		[series, walletAddr],
+	)
+	const snapshots = useMemo(() => filterByRange(allSnapshots, range), [allSnapshots, range])
+
+	const hasLoadedOnce = series != null && series.addr === walletAddr
 	return {
 		snapshots,
 		allSnapshots,
-		isLoading,
+		// A background refresh keeps the series on screen, so it is not "loading".
+		isLoading: isLoading && !hasLoadedOnce,
 		hasLoadedOnce,
 		loadError,
 		range,

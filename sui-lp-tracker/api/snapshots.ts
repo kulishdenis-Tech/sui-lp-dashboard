@@ -4,8 +4,11 @@ import {
 	isSupabaseConfigured,
 	type ClientPortfolioSnapshot,
 } from './_lib/supabaseAdmin.js'
-import { getSnapshotsForWallet, ensureWatchedWallets, upsertSnapshot } from './_lib/supabaseSnapshots.js'
+import { snapshotSeries } from './_lib/snapshotSeries.js'
+import { allowedWallets, upsertSnapshot } from './_lib/supabaseSnapshots.js'
 import { isWatchWallet } from './_lib/watchWallets.js'
+import { sanitizePortfolioSnapshots } from '@/utils/portfolioSnapshotSanitize'
+import { packSnapshots, thinSnapshots } from '@/utils/snapshotCodec'
 
 const RANGE_MS: Record<string, number> = {
 	'24h': 24 * 60 * 60 * 1000,
@@ -81,7 +84,7 @@ async function handleGet(req: VercelReq, res: VercelRes): Promise<void> {
 	const range = q(req.query.range) || '7d'
 	const fromMs = RANGE_MS[range] ?? RANGE_MS['7d']
 
-	const allowed = new Set(await ensureWatchedWallets())
+	const allowed = await allowedWallets()
 	if (!isWatchWallet(wallet, allowed)) {
 		res.status(403).json({ error: 'wallet not on watchlist', snapshots: [] })
 		return
@@ -89,8 +92,22 @@ async function handleGet(req: VercelReq, res: VercelRes): Promise<void> {
 
 	const now = Date.now()
 	const from = fromMs > 0 ? now - fromMs : 0
-	const snapshots = await getSnapshotsForWallet(wallet, from)
+	const series = await snapshotSeries.get(wallet)
 
+	// Dashboard format: packed rows, bad points removed, old days thinned out.
+	// `since` (ms) returns only newer points for a client that already holds the series.
+	if (q(req.query.format) === 'packed') {
+		const since = Number(q(req.query.since))
+		const rows =
+			Number.isFinite(since) && since > 0
+				? series.filter((s) => s.ts >= since)
+				: thinSnapshots(sanitizePortfolioSnapshots(series), now)
+		res.setHeader('Cache-Control', 'no-store')
+		res.status(200).json(packSnapshots(wallet, rows))
+		return
+	}
+
+	const snapshots = from > 0 ? series.filter((s) => s.ts >= from) : series
 	res.setHeader('Cache-Control', 'private, max-age=60')
 	res.status(200).json({ wallet, range, snapshots, source: 'supabase' })
 }
@@ -126,7 +143,7 @@ async function handlePost(req: VercelReq, res: VercelRes): Promise<void> {
 		return
 	}
 
-	const allowed = new Set(await ensureWatchedWallets())
+	const allowed = await allowedWallets()
 	const parsed: ClientPortfolioSnapshot[] = []
 	for (const item of list) {
 		const snap = parseSnapshot(item)
@@ -143,6 +160,7 @@ async function handlePost(req: VercelReq, res: VercelRes): Promise<void> {
 	let upserted = 0
 	for (const snap of parsed) {
 		await upsertSnapshot(snap)
+		snapshotSeries.touch(snap.walletAddr)
 		upserted++
 	}
 

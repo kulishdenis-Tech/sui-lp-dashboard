@@ -31,7 +31,7 @@ import {
 	type AggregatedOpenMetrics,
 	type MetricCoverage,
 } from '@/utils/aggregateOpenMetrics'
-import { isEmptyLpPosition } from '@/utils/lpLifecycle'
+import { isCompensationCertificate, isEmptyLpPosition } from '@/utils/lpLifecycle'
 import { clmmTickBand } from '@/utils/clmmTickBounds'
 import { isCurrentMultiplyVaultPosition } from '@/utils/currentMultiplyVault'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
@@ -136,6 +136,7 @@ export function countLpFilters(positions: readonly OpenPosition[]): LpFilterCoun
 		if (isCetusVaultPosition(p) || isCurrentMultiplyVaultPosition(p)) continue
 		// Inventory stubs are not CLMM ranges — exclude from In / Near / OOR / Empty.
 		if (p.protocol === 'unsupported' || p.protocol === 'staking' || p.status === 'unsupported') continue
+		if (isCompensationCertificate(p)) continue
 		const band = classifyLpBand(p)
 		if (band === 'empty') {
 			counts.empty += 1
@@ -455,6 +456,13 @@ export function computeCapitalAllocation(nw: NetWorthSnapshot | null): CapitalAl
 }
 
 /** LP value by protocol (active positions only) — OrNull sums; partial when any member incomplete. */
+/** Vault rows are stored under `cetus`; the money sits with the vault's own provider. */
+export function allocationKey(p: OpenPosition): string {
+	if (isCurrentMultiplyVaultPosition(p)) return 'current-multiply'
+	if (isCetusVaultPosition(p)) return p.cetusVault?.provider === 'Haedal' ? 'haedal-vault' : 'cetus-vault'
+	return p.protocol || 'unknown'
+}
+
 export function computeProtocolAllocation(
 	positions: OpenPosition[],
 ): Array<{
@@ -473,7 +481,7 @@ export function computeProtocolAllocation(
 		if (isEmptyLpPosition(p)) continue
 		// Unsupported / staking inventory is not part of LP value allocation.
 		if (p.protocol === 'unsupported' || p.protocol === 'staking' || p.status === 'unsupported') continue
-		const key = p.protocol || 'unknown'
+		const key = allocationKey(p)
 		const cur = map.get(key) ?? {
 			usd: 0,
 			count: 0,

@@ -40,6 +40,7 @@
 ## API
 
 - `GET /api/snapshots?wallet=0x…&range=7d`
+- `GET /api/snapshots?wallet=0x…&format=packed[&since=<ms>]` — уся історія компактно (рядки-масиви, старі точки проріджені) або лише нові точки; так читає дашборд
 - `POST /api/snapshots` — upsert клієнтських знімків
 - `POST /api/visits` / `GET /api/visits?viewer=0x…`
 - `GET /api/lp-history?wallet=0x…&status=closed|open|all`

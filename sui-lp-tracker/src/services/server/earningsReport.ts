@@ -31,7 +31,7 @@ function splitPosition(from: EarningsSample, to: EarningsSample, id: string): { 
 	const b = to.positions.find((p) => p.id === id)
 	if (!a || !b || a.uF == null || a.uR == null || b.uF == null || b.uR == null) return { fees: total, rewards: 0 }
 	// Accrual = change in unclaimed + what was claimed (claimed amount split by the pre-claim mix).
-	const claimedDelta = Math.max(0, (b.claimed ?? 0) - (a.claimed ?? 0))
+	const claimedDelta = a.hist === b.hist ? Math.max(0, (b.claimed ?? 0) - (a.claimed ?? 0)) : 0
 	const prev = a.uF + a.uR
 	const fShare = claimedDelta > 0.005 && prev > 0 ? a.uF / prev : 1
 	const fees = Math.max(0, b.uF - a.uF + claimedDelta * fShare)
