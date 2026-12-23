@@ -24,6 +24,7 @@ import { loadClosedPosTxEntries, loadTicksFromLpCache, saveClosedPosTxEntry, del
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 import { syntheticOpenFromClosed } from '@/utils/syntheticOpenFromClosed'
 import { isEmptyLpPosition } from '@/utils/lpLifecycle'
+import { positionHolder } from '@/services/positionHolder'
 import { closedFeesUsd, closedUsdGaps } from '@/utils/closedPositionUsd'
 import { scanCetusPositionEventsByWalletTxs } from '@/services/cetusLpEvents'
 import { scanTurbosPositionEvents } from '@/services/turbosLpEvents'
@@ -1220,6 +1221,10 @@ export async function enrichAllBluefinClosedPositions(
 				// object ID directly. This covers ALL transactions that ever touched the
 				// NFT regardless of wallet history depth.
 				const hasDeposit = mergedEvents.some((e) => e.type === 'add_liquidity')
+				// The scan by object id reads everybody's transactions: first make sure the position is the wallet's.
+				if (!hasDeposit && walletAddress && (await positionHolder(walletAddress, cp.id, mergedEvents)) === 'strategy') {
+					return { ...cp, notOwned: true, depositedUSD: Number.NaN, pnlUSD: Number.NaN, pnlPct: Number.NaN, closedValueUSD: Number.NaN }
+				}
 				if (!hasDeposit) {
 					if (cp.protocol === 'bluefin' || cp.protocol === 'momentum') {
 						try {

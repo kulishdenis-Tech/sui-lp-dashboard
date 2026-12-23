@@ -20,7 +20,7 @@ vi.mock('../../../api/_lib/supabaseLpHistory.ts', () => ({
 		status: 'closed' as const,
 		pair: cp.pair,
 		events: cp.events ?? [],
-		position: {},
+		position: cp,
 		scan_partial: false,
 		opened_at: null,
 		closed_at: 1,
@@ -47,6 +47,9 @@ vi.mock('@/services/positionService', () => ({
 	fetchClosedFromAdapters: (wallet: string) => fetchClosedFromAdapters(wallet),
 	getClosedPositions: (wallet: string, opts?: unknown) => getClosedPositions(wallet, opts),
 }))
+
+const positionHolder = vi.fn(async (_w: string, _id: string) => 'own')
+vi.mock('@/services/positionHolder', () => ({ positionHolder: (w: string, id: string) => positionHolder(w, id) }))
 
 vi.mock('@/services/momentumService', () => ({
 	getMomentumPositions: (wallet: string) => getMomentumPositions(wallet),
@@ -190,5 +193,23 @@ describe('syncLpHistory incomplete closed safety', () => {
 		const upserted = (upsertLpHistoryRows.mock.calls[0]?.[0] ?? []) as Array<{ status: string }>
 		expect(upserted.filter((row) => row.status === 'closed')).toHaveLength(0)
 		expect(r.closed).toBe(3)
+	})
+
+	it('checks version 3 rows once: a strategy vault position is taken out of the list, an own one stays', async () => {
+		const liq = (type: string) => ({ type, tokenAAmount: 1, tokenBAmount: 0, totalValueUSD: 5, timestamp: 1, id: type })
+		const v3 = (id: string) => ({
+			...closedRow(id),
+			events: [liq('add_liquidity'), liq('remove_liquidity')],
+			position: { parserV: 3, repairs: 1, depositedUSD: 93406, pnlUSD: 27688, tokenAAddress: '0x2::sui::SUI' },
+		})
+		getLpHistoryForWallet.mockImplementation(async (_w: string, status?: string) => (status === 'closed' ? [v3('mine'), v3('vault'), v3('down')] : []))
+		fetchClosedFromAdapters.mockResolvedValue({ positions: [], incomplete: false })
+		positionHolder.mockImplementation(async (_w, id) => (id === 'mine' ? 'own' : id === 'vault' ? 'strategy' : 'unknown'))
+
+		expect((await syncLpHistoryForWallet(WALLET)).ok).toBe(true)
+		const rows = upsertLpHistoryRows.mock.calls[0]![0] as Array<{ position_id: string; position: Record<string, unknown> }>
+		expect(rows.map((r) => r.position_id)).toEqual(['mine', 'vault'])
+		expect(rows[0]!.position).toMatchObject({ parserV: 4, pnlUSD: 27688 })
+		expect(rows[1]!.position).toMatchObject({ parserV: 4, notOwned: true, pnlUSD: NaN })
 	})
 })

@@ -44,5 +44,6 @@ describe('closed position USD', () => {
 		expect(profit.pnlUSD).toBeNaN()
 		const good = clientRowToClosedPosition(stored([ev('add_liquidity', 1, 1, 60, 40), ev('remove_liquidity', 1, 1, 50, 40)], { depositedUSD: 100, pnlUSD: -10, pnlPct: -10 }))!
 		expect([good.depositedUSD, good.pnlUSD]).toEqual([100, -10])
+		expect(clientRowToClosedPosition(stored([ev('remove_liquidity', 1, 1, 50, 40)], { notOwned: true }))).toBeNull()
 	})
 })

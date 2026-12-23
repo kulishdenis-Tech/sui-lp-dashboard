@@ -18,6 +18,8 @@ export type GetClosedPositionsOptions = {
 	/** Completeness from a prior `fetchClosedFromAdapters` pass. */
 	prefetchedIncomplete?: boolean
 	prefetchedReason?: string
+	/** Return strategy-vault positions too, flagged `notOwned` (the history sync stores them to skip them next time). */
+	keepNotOwned?: boolean
 }
 
 /** Adapter-only closed list (no USD enrich). Aggregates incomplete across DEX. */
@@ -105,7 +107,7 @@ export async function getClosedPositions(
 
 	const enriched = await enrichClosedList(merged, walletAddress)
 	return {
-		positions: enriched,
+		positions: options?.keepNotOwned ? enriched : enriched.filter((c) => !c.notOwned),
 		incomplete,
 		reason: incomplete ? reason : undefined,
 	}

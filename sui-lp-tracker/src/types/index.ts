@@ -351,6 +351,8 @@ export interface PositionEvent {
 export interface ClosedPosition {
 	id: string
 	protocol: string
+	/** The position belongs to a strategy vault this wallet withdrew from, not to the wallet. Not listed. */
+	notOwned?: boolean
 	pair: string
 	tokenA: string
 	tokenB: string
