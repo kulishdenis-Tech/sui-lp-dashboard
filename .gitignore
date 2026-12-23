@@ -28,3 +28,7 @@ Thumbs.db
 
 # Legacy copy that must not reappear inside this root
 SUI LP dashboard/
+
+# previous bot build kept aside during a rebuild
+sui-lp-autopilot/packages/*/dist.prev*
+sui-lp-autopilot/packages/*/tsconfig.tsbuildinfo.prev*
