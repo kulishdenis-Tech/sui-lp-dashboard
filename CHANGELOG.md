@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.2
+
+- A closed row the server has taken off the list no longer stays on a device that had saved it earlier.
+
 ## 2.17.1
 
 - A withdrawal from a strategy vault (AlphaFi) looked like a closed Bluefin position of the wallet: the vault's position emits the same events. With 2.17.0 its history was read too, with other people's deposits, and showed +$27,688 that never existed. The history sync now checks whose position it is before reading history by position id; a vault's position is not listed. Rows rebuilt by 2.17.0 are checked once.

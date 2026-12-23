@@ -4,6 +4,7 @@ import type { PortfolioStateSnapshot } from '@/store/portfolioStateCache'
 
 const server = vi.fn<() => Promise<PortfolioStateSnapshot | null>>()
 const chainReads = vi.fn()
+const closedOnServer = vi.fn<() => unknown>(() => null)
 vi.mock('@/store/portfolioStateCache', async (original) => ({
 	...(await original<typeof import('@/store/portfolioStateCache')>()),
 	fetchSharedServerState: () => server(),
@@ -22,7 +23,7 @@ vi.mock('@/store/appStoreLoaders', async (original) =>
 )
 vi.mock('@/services/serverLpHistoryApi', async (original) => ({
 	...(await original<object>()),
-	fetchServerLpHistory: async () => null,
+	fetchServerLpHistory: async () => closedOnServer(),
 }))
 
 import { hydratePortfolioFromCache, useAppStore } from '@/store/appStore'
@@ -112,5 +113,18 @@ describe('loadAll: server state first', () => {
 		await useAppStore.getState().loadAll(nextWallet())
 		expect(useAppStore.getState().openPositions.map((p) => p.id)).toEqual(['other'])
 		expect(useAppStore.getState().closedPositions).toEqual([])
+	})
+
+	it('closed list: a row the server has taken off does not survive as "closed here a minute ago"', async () => {
+		const wallet = nextWallet()
+		server.mockResolvedValue(state(30_000))
+		await useAppStore.getState().loadAll(wallet)
+		const row = (positionId: string, position: Record<string, unknown>) => ({ positionId, protocol: 'bluefin', status: 'closed', pair: 'A/B', events: [], position })
+		closedOnServer.mockReturnValue({ positions: [row('0xA', {}), row('0xB', {})] })
+		await useAppStore.getState().loadClosedPositions(wallet)
+		expect(useAppStore.getState().closedPositions.map((p) => p.id)).toEqual(['0xA', '0xB'])
+		closedOnServer.mockReturnValue({ positions: [row('0xA', {}), row('0xB', { notOwned: true })] })
+		await useAppStore.getState().loadClosedPositions(wallet, { reconcileOnly: true, source: 'server' })
+		expect(useAppStore.getState().closedPositions.map((p) => p.id)).toEqual(['0xA'])
 	})
 })
