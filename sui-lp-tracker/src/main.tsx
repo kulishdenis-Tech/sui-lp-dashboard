@@ -17,6 +17,7 @@ import './index.css'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+import { installAppUpdate } from '@/utils/appUpdate'
 
 const queryClient = new QueryClient()
 
@@ -52,6 +53,9 @@ window.addEventListener('vite:preloadError', (event) => {
 	event.preventDefault()
 	window.location.reload()
 })
+
+// First open after a deploy: move to the new version by itself.
+if (import.meta.env.PROD) installAppUpdate()
 
 // Instant re-open: cache the app shell (see public/sw.js). Production only.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

@@ -2,7 +2,8 @@
  * - /assets/* (content-hashed): cache-first, kept across deploys so a cached
  *   index.html never points at missing files.
  * - navigations: stale-while-revalidate on index.html → instant start; the
- *   fresh shell is fetched in the background and used on the next open.
+ *   fresh shell is fetched in the background. The page itself checks for a new
+ *   build at start (src/utils/appUpdate.ts) with `?fresh=`, which passes through.
  * - icons / manifest: stale-while-revalidate.
  */
 const SHELL = 'suilp-shell-v1'
@@ -41,7 +42,7 @@ self.addEventListener('fetch', (event) => {
 	if (req.method !== 'GET' || req.headers.has('range')) return
 	const url = new URL(req.url)
 	if (url.origin !== self.location.origin) return
-	if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js') return
+	if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js' || url.searchParams.has('fresh')) return
 
 	if (url.pathname.startsWith('/assets/')) {
 		event.respondWith(
