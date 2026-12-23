@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.16.1
+
+- The first open after a deploy no longer waits ~3 s for the server to compress the scripts: the build is compressed in the background right after start, and about 10% smaller than before.
+- "Closed positions" shows its count only when the list has loaded; mobile rows show `SUI/USDC 0.175%` instead of `SUI+USDC · 0.18%`, with PnL aligned to the right.
+
 ## 2.16.0
 
 Loading

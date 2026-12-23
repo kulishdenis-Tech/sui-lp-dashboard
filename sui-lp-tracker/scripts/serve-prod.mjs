@@ -4,15 +4,15 @@
  * Run via `npm run serve:prod` (vite-node) so `@/` imports in API modules resolve.
  * index.html and /sw.js are sent with Cache-Control: no-cache (public/sw.js caches the app shell).
  */
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
-import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib'
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { API_ROUTES } from '../api/routeContract.ts'
 import { resolveProxyUrl } from '../api/_lib/proxyHosts.ts'
-import { sendBody } from '../src/services/server/httpCompress.ts'
+import { pickEncoding, sendBody } from '../src/services/server/httpCompress.ts'
+import { createStaticBodies, warmOrder } from '../src/services/server/staticBodies.ts'
 import { handleActivityExport } from '../vite-plugin-activity-export.ts'
 import { hydrateViteServerEnv } from '../vite-server-env.ts'
 
@@ -244,32 +244,7 @@ function fileInsideDist(urlPath) {
 }
 
 const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.svg', '.json', '.map', '.txt', '.xml'])
-/** file -> { mtimeMs, br, gz }: compress once, serve many (dist is immutable between builds). */
-const compressed = new Map()
-
-function pickEncoding(req) {
-	const ae = String(req?.headers?.['accept-encoding'] ?? '')
-	if (/\bbr\b/.test(ae)) return 'br'
-	if (/\bgzip\b/.test(ae)) return 'gzip'
-	return null
-}
-
-function compressedBody(file, enc) {
-	const st = statSync(file)
-	let e = compressed.get(file)
-	if (!e || e.mtimeMs !== st.mtimeMs) {
-		e = { mtimeMs: st.mtimeMs, br: null, gz: null }
-		compressed.set(file, e)
-	}
-	if (enc === 'br') {
-		e.br ??= brotliCompressSync(readFileSync(file), {
-			params: { [zc.BROTLI_PARAM_QUALITY]: 9 },
-		})
-		return e.br
-	}
-	e.gz ??= gzipSync(readFileSync(file), { level: 9 })
-	return e.gz
-}
+const staticBodies = createStaticBodies()
 
 function sendFile(req, res, file, urlPath) {
 	const ext = path.extname(file).toLowerCase()
@@ -283,9 +258,9 @@ function sendFile(req, res, file, urlPath) {
 				? 'no-cache'
 				: 'public, max-age=3600',
 	}
-	const enc = COMPRESSIBLE.has(ext) ? pickEncoding(req) : null
+	const enc = COMPRESSIBLE.has(ext) ? pickEncoding(req.headers['accept-encoding']) : null
 	if (enc) {
-		const body = compressedBody(file, enc)
+		const body = staticBodies.get(file, enc)
 		res.writeHead(200, { ...headers, 'Content-Encoding': enc, Vary: 'Accept-Encoding', 'Content-Length': body.length })
 		res.end(body)
 		return
@@ -385,11 +360,27 @@ async function prewarmHandlers() {
 	console.log(`[prewarm] API handlers ready in ${Date.now() - t0} ms`)
 }
 
+/** Compress the build before anyone asks for it. */
+async function prewarmStatic() {
+	const t0 = Date.now()
+	const assets = path.join(dist, 'assets')
+	try {
+		const names = readdirSync(assets).filter((n) => COMPRESSIBLE.has(path.extname(n).toLowerCase()))
+		const index = path.join(dist, 'index.html')
+		const order = warmOrder(readFileSync(index, 'utf8'), names)
+		const n = await staticBodies.warm([index, ...order.map((name) => path.join(assets, name))])
+		console.log(`[prewarm] ${n} static files compressed in ${Date.now() - t0} ms`)
+	} catch (e) {
+		console.warn('[prewarm] static:', e instanceof Error ? e.message : e)
+	}
+}
+
 server.listen(port, host, () => {
 	console.log(`sui-lp-tracker production http://${host}:${port}/`)
 	console.log(`local  http://localhost:${port}/`)
 	logTailscale()
 	void prewarmHandlers()
+	void prewarmStatic()
 	// Warm the advisor snapshot right after boot so the first real request is not a cold 30 s build.
 	if (process.env.SUI_LP_PREWARM !== '0') {
 		setTimeout(() => {
