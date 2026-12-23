@@ -37,7 +37,7 @@ const POOL_FUNCTIONS = new Set([
 /**
  * Integrate helpers used by sui-clmm-sdk Position payloads
  * (`open_position_with_liquidity_by_fix_coin`, `add_liquidity_by_fix_coin`).
- * Module names from sui-clmm-sdk 1.4.9 (`ClmmIntegratePoolV2Module` / `ClmmIntegrateUtilsModule`).
+ * Module names from sui-clmm-sdk 1.4.12 (`ClmmIntegratePoolV2Module` / `ClmmIntegrateUtilsModule`).
  *
  * Official SDK `buildAddLiquidityFixToken` emits only the integrate open/add call —
  * no PTB TransferObjects. The Position NFT (and leftover coins inside the script)

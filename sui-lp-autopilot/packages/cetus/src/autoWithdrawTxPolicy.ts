@@ -53,7 +53,7 @@ const STRUCTURAL_COMMANDS = new Set(['SplitCoins', 'MergeCoins', 'MakeMoveVec'])
 /**
  * CLMM remove-only (+ fee bookkeeping that does not close).
  * `router::check_coin_threshold` is the min-out check inside official
- * sui-clmm-sdk 1.4.9 `removeLiquidityPayload` (one call per coin, then
+ * sui-clmm-sdk 1.4.12 `removeLiquidityPayload` (one call per coin, then
  * transferObjects to the sender). It does not swap, collect, or close.
  */
 const CLMM_REMOVE = new Set([

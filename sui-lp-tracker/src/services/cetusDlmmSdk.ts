@@ -1,7 +1,7 @@
 /**
  * Cetus DLMM SDK singleton (read-only).
  *
- * Official init: `@cetusprotocol/dlmm-sdk` 1.3.3 —
+ * Official init: `@cetusprotocol/dlmm-sdk` 1.3.5 —
  * `CetusDlmmSDK.createSDK({ env: 'mainnet' })` (npm README).
  * Browser CORS: `installBrowserFetchProxy` rewrites
  * `graphql.mainnet.sui.io` / `fullnode.mainnet.sui.io` onto Vite `/ext/*`.

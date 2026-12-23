@@ -143,11 +143,15 @@ export function positionValueUsdOrNull(
 	return liq + u.usd
 }
 
-/** @deprecated Prefer `positionValueUsdOrNull` for Partial/Unknown-aware UI. */
+/**
+ * Numeric Value for tiles, sorting and totals: liquidity + the part of unclaimed that is known.
+ * When fees can't be read the position is still worth its liquidity, never $0.
+ * Use `positionValueUsdOrNull` where Partial/Unknown must be shown.
+ */
 export function positionValueUsd(
 	p: Pick<OpenPosition, 'currentValueUSD' | 'unclaimedFeeUSD' | 'unclaimedRewardUSD'>,
 ): number {
-	return positionValueUsdOrNull(p) ?? 0
+	return positionValueUsdOrNull(p) ?? liquidityUsd(p) + (unclaimedIncomeMetric(p).usd ?? 0)
 }
 
 /** Імперманент-дівергенція марки пулової позиції vs HODL (net qty × поточний спот): (Liq − HODL) / HODL. */

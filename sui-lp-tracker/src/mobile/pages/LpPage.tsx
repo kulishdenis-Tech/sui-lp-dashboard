@@ -10,7 +10,7 @@ import { ClosedList } from '@/mobile/ui/ClosedList'
 import { useClosedPositionsLoader, useLpLiveEnrichment } from '@/components/positions/useLpModuleData'
 import { isCetusVaultPosition } from '@/utils/cetusVault'
 import { formatUSDAdaptive } from '@/utils/formatting'
-import { earningsAnnualizedAprPct, positionValueUsd } from '@/utils/positionDerivedMetrics'
+import { earningsAnnualizedAprPct, positionValueUsd, unclaimedIncomeUsdOrNull } from '@/utils/positionDerivedMetrics'
 import { isLpPositionHistoryEnriched, lpProtocolUsesOnChainHistory } from '@/utils/lpPositionHistoryUi'
 import { CascadeManageMenu } from '@/pages/autopilot/CascadeManageMenu'
 import { groupRememberedCascades } from '@/pages/autopilot/groupRememberedCascades'
@@ -39,6 +39,7 @@ function PositionRow({ p, onOpen }: { p: OpenPosition; onOpen: () => void }) {
 			: null
 	const band = BAND[classifyLpBand(p)] ?? BAND.unknown
 	const unclaimed = (p.unclaimedFeeUSD || 0) + (p.unclaimedRewardUSD || 0)
+	const unclaimedKnown = unclaimedIncomeUsdOrNull(p) != null || unclaimed > 0
 	const pnl = p.pnlPct
 	return (
 		<button
@@ -58,7 +59,7 @@ function PositionRow({ p, onOpen }: { p: OpenPosition; onOpen: () => void }) {
 			</span>
 			<span className="flex items-center gap-3 text-xs tabular-nums text-slate-400">
 				<span>
-					Unclaimed <span className="text-emerald-300">{formatUSDAdaptive(unclaimed)}</span>
+					Unclaimed <span className="text-emerald-300">{unclaimedKnown ? formatUSDAdaptive(unclaimed) : '—'}</span>
 				</span>
 				{apr != null && Number.isFinite(apr) && apr > 0 ? <span>APR {apr.toFixed(0)}%</span> : null}
 			</span>

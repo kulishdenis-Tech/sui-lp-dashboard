@@ -17,3 +17,11 @@ describe('humanizeCetusCloseError', () => {
 		expect(humanizeCetusCloseError('MoveAbort abort code: 7 in position')).toBeNull()
 	})
 })
+
+describe('humanizeCetusCloseError after a Cetus upgrade', () => {
+	it('explains the version abort', () => {
+		expect(
+			humanizeCetusCloseError("MoveAbort in 1st command, abort code: 10, in '0x26::config::checked_package_version' (instruction 8)"),
+		).toMatch(/Cetus upgraded its contract/)
+	})
+})

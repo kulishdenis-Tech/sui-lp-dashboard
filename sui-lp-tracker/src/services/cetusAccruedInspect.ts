@@ -13,17 +13,19 @@
  *
  * We call both in a single devInspect TX and parse the emitted events.
  *
- * Constants sourced from `@cetusprotocol/sui-clmm-sdk` 1.4.9
+ * Constants sourced from `@cetusprotocol/sui-clmm-sdk` 1.4.12
  * `CetusClmmSDK.createSDK({ env: 'mainnet' }).sdkOptions`:
- *   integrate.published_at = 0x9ee0534b… (version 17)
+ *   integrate.published_at = 0x664e9418… (version 18)
  *   clmm_pool.global_config_id = 0xdaa46292…
  *
  * Stale integrate.published_at aborts with checked_package_version (code 10)
- * and drops both fees and rewards from fetch_position_* views.
+ * and drops both fees and rewards from fetch_position_* views. When that happens the
+ * reader looks up the newest version of the same package on-chain and retries once.
  */
 import type { SuiJsonRpcClient } from '@mysten/sui/jsonRpc'
 import { Transaction } from '@mysten/sui/transactions'
 import { normalizeStructTag, normalizeSuiAddress, SUI_CLOCK_OBJECT_ID } from '@mysten/sui/utils'
+import { suiGraphqlRequest } from '@/services/suiData/graphqlClient'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -34,7 +36,7 @@ import { normalizeStructTag, normalizeSuiAddress, SUI_CLOCK_OBJECT_ID } from '@m
  * Keep in sync with `@cetusprotocol/sui-clmm-sdk` mainnet sdkOptions.integrate.
  */
 const CETUS_INTEGRATE_AT =
-	'0x9ee0534b703b14457aee7698ea3a07a5080f954ed2b7e9910fbb7a55506824fa' as const
+	'0x664e941873ab88f2564ee7a4b1367d4bea554d0a6a6a7328142c02b5fc82fc78' as const
 
 /**
  * Cetus CLMM global config object ID.
@@ -49,6 +51,48 @@ const DEVINSPECT_SENDER =
 	'0x0000000000000000000000000000000000000000000000000000000000000000' as const
 
 const DEVINSPECT_TIMEOUT_MS = 20_000
+
+/** Package in use now; moves forward when Cetus upgrades (view calls only, never signing). */
+let integrateAt: string = CETUS_INTEGRATE_AT
+let upgradeLookup: Promise<string | null> | null = null
+let lastLookupAt = 0
+const LOOKUP_COOLDOWN_MS = 10 * 60_000
+
+export function isStaleCetusPackageError(error: string): boolean {
+	return /checked_package_version/i.test(error)
+}
+
+/** Newest on-chain version of the integrate package, or null when unknown / not newer. */
+async function followIntegrateUpgrade(): Promise<string | null> {
+	if (upgradeLookup) return upgradeLookup
+	if (Date.now() - lastLookupAt < LOOKUP_COOLDOWN_MS) return null
+	lastLookupAt = Date.now()
+	upgradeLookup = (async () => {
+		try {
+			const data = await suiGraphqlRequest<{
+				packageVersions?: { nodes?: Array<{ address?: string }> } | null
+			}>('query($a:SuiAddress!){ packageVersions(address:$a, last:1){ nodes { address } } }', {
+				a: CETUS_INTEGRATE_AT,
+			})
+			const latest = data.packageVersions?.nodes?.[0]?.address
+			if (!latest || latest === integrateAt) return null
+			console.warn('[cetus-accrued] Cetus upgraded its contract, now reading through', latest)
+			integrateAt = latest
+			return latest
+		} catch {
+			return null
+		} finally {
+			upgradeLookup = null
+		}
+	})()
+	return upgradeLookup
+}
+
+export function _resetCetusIntegrateForTests(): void {
+	integrateAt = CETUS_INTEGRATE_AT
+	upgradeLookup = null
+	lastLookupAt = 0
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -117,14 +161,14 @@ async function devInspectCetusOnce(
 
 	// move call 1: fetch_position_fees → emits FetchPositionFeesEvent
 	tx.moveCall({
-		target: `${CETUS_INTEGRATE_AT}::${FETCHER_MODULE}::fetch_position_fees`,
+		target: `${integrateAt}::${FETCHER_MODULE}::fetch_position_fees`,
 		typeArguments: [tA, tB],
 		arguments: [cfg, pool, posRef],
 	})
 
 	// move call 2: fetch_position_rewards → emits FetchPositionRewardsEvent
 	tx.moveCall({
-		target: `${CETUS_INTEGRATE_AT}::${FETCHER_MODULE}::fetch_position_rewards`,
+		target: `${integrateAt}::${FETCHER_MODULE}::fetch_position_rewards`,
 		typeArguments: [tA, tB],
 		arguments: [cfg, pool, posRef, clock],
 	})
@@ -226,7 +270,13 @@ export async function fetchCetusAccruedFees(
 
 	let lastErr = 'all devInspect attempts failed'
 	for (const sender of attempts) {
-		const r = await devInspectCetusOnce(client, core, sender)
+		const usedPkg = integrateAt
+		let r = await devInspectCetusOnce(client, core, sender)
+		if (!r.ok && isStaleCetusPackageError(r.error)) {
+			// Another position may already have moved us forward while this call was in flight.
+			const moved = integrateAt !== usedPkg || (await followIntegrateUpgrade()) != null
+			if (moved) r = await devInspectCetusOnce(client, core, sender)
+		}
 		if (r.ok) return r
 		lastErr = r.error
 	}

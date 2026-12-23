@@ -1,5 +1,5 @@
 /**
- * Cetus DLMM open positions via `@cetusprotocol/dlmm-sdk` 1.3.3.
+ * Cetus DLMM open positions via `@cetusprotocol/dlmm-sdk` 1.3.5.
  *
  * Flow (official Position / Pool APIs):
  *  1. `Position.getOwnerPositionList(wallet)`

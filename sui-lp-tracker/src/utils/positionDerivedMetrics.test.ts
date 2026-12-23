@@ -113,3 +113,13 @@ describe('totalLifetimeEarningsUsdOrNull', () => {
 		).toBe(0)
 	})
 })
+
+describe('Value when fees cannot be read', () => {
+	it('is the liquidity, not $0', async () => {
+		const m = await import('@/utils/positionDerivedMetrics')
+		const p = { currentValueUSD: 285.07, unclaimedFeeUSD: Number.NaN, unclaimedRewardUSD: Number.NaN }
+		expect(m.positionValueUsd(p)).toBeCloseTo(285.07)
+		expect(m.positionValueUsdOrNull(p)).toBeNull()
+		expect(m.positionValueUsd({ ...p, unclaimedRewardUSD: 2 })).toBeCloseTo(287.07)
+	})
+})

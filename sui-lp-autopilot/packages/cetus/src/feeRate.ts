@@ -1,4 +1,4 @@
-/** Cetus DLMM `FEE_PRECISION` from `@cetusprotocol/dlmm-sdk` 1.3.3. */
+/** Cetus DLMM `FEE_PRECISION` from `@cetusprotocol/dlmm-sdk` 1.3.5. */
 export const FEE_RATE_DENOMINATOR = 1_000_000_000
 
 /** Raw fee rate → percent. 4_000_000 → 0.4. */
