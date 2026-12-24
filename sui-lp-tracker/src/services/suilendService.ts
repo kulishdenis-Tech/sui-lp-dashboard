@@ -32,6 +32,7 @@ import { enrichSupplyLiquidationPrices, normalizeLiquidationThresholdFactor } fr
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 
 import { EMPTY_SUILEND_SNAP } from '@/services/lendingEmptySnaps'
+import { nodeEnv } from '@/utils/nodeEnv'
 export { EMPTY_SUILEND_SNAP }
 
 /** Phantom type args for each Suilend lending market (not the LendingMarket&lt;…&gt; wrapper). */
@@ -85,9 +86,9 @@ function errorSnap(reason: string): LendingSnapshot {
 
 function hermesAccessToken(): string | undefined {
 	const t =
-		process.env.PYTH_HERMES_ACCESS_TOKEN?.trim() ||
-		process.env.HERMES_ACCESS_TOKEN?.trim() ||
-		process.env.PYTH_API_KEY?.trim()
+		nodeEnv.PYTH_HERMES_ACCESS_TOKEN?.trim() ||
+		nodeEnv.HERMES_ACCESS_TOKEN?.trim() ||
+		nodeEnv.PYTH_API_KEY?.trim()
 	return t || undefined
 }
 

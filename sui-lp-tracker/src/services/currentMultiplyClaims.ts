@@ -9,6 +9,7 @@
  */
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 import { suiClient } from '@/services/suiClient'
+import { nodeEnv } from '@/utils/nodeEnv'
 
 /**
  * Package that DEFINES the claim event type. Event types keep the original package id, not the latest
@@ -120,7 +121,7 @@ export async function readWalletRewardClaims(
 	}
 	const useTyped = typed.scan.ok && bucket.size > 0
 	if (!useTyped) bucket = new Map()
-	if (process.env.VITEST !== 'true' && process.env.SUI_LP_ADVISOR_DEV_TIMING === '1') {
+	if (nodeEnv.VITEST !== 'true' && nodeEnv.SUI_LP_ADVISOR_DEV_TIMING === '1') {
 		console.log(`[current-multiply] claims scan path: ${useTyped ? 'typed' : 'full-sender-fallback'}`)
 	}
 	const scanned = useTyped ? typed.scan : await scanClaims({ Sender: owner }, wanted, bucket)
