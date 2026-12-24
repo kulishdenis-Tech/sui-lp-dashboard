@@ -166,7 +166,7 @@ async function enrichTurbosOpen(
 
 /**
  * LP history sync for one watch wallet (open + incremental closed).
- * Intended for GitHub Actions / local vite-node — not Vercel Hobby timeout.
+ * Run by sui-lp-history.timer on the home server, or by hand — not within the Vercel Hobby timeout.
  *
  * Set `LP_HISTORY_FULL_RESYNC=1` to re-enrich every closed position.
  */
