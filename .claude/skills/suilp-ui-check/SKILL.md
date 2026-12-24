@@ -22,7 +22,8 @@ Commands are in the `playwright-cli` skill. The pinned version is 0.1.27:
 
 - Press every button, menu, tab and dialog on the changed screen, including close and Back.
 - `playwright-cli console error` has no ReferenceError, TypeError from our code, or "render error".
-- No sideways scroll: `eval "document.documentElement.scrollWidth - innerWidth"` is 0.
+- No sideways scroll: `eval "document.documentElement.scrollWidth - screen.width"` is 0.
+  Do not compare with `innerWidth`: on a phone it grows together with the page and hides the overflow.
 - Look at a screenshot. A snapshot does not show clipped text or uneven cards.
 - Compare numbers with the same value on other screens.
 
