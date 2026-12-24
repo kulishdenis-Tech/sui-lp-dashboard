@@ -45,6 +45,7 @@ import { mapPool } from '@/utils/concurrency'
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 import { Transaction } from '@mysten/sui/transactions'
 import { bcs } from '@mysten/sui/bcs'
+import { nodeEnv } from '@/utils/nodeEnv'
 
 const API = 'https://api.current.finance'
 /** Official SDK `NetworkConfig.protocolPackageId` (mainnet). */
@@ -442,7 +443,7 @@ const histQuoteMiss = new Map<string, number>()
 const HIST_MISS_TTL_MS = 5 * 60_000
 
 const multiplyTiming = () =>
-	process.env.VITEST !== 'true' && process.env.SUI_LP_ADVISOR_DEV_TIMING === '1'
+	nodeEnv.VITEST !== 'true' && nodeEnv.SUI_LP_ADVISOR_DEV_TIMING === '1'
 async function mt<T>(label: string, fn: () => Promise<T>): Promise<T> {
 	if (!multiplyTiming()) return fn()
 	const t0 = Date.now()

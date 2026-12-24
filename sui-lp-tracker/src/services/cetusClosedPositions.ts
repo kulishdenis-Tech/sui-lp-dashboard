@@ -33,6 +33,7 @@ import {
 	saveClosedPosTxEntry,
 } from '@/services/lpEventIdbCache'
 import { mapPool } from '@/utils/concurrency'
+import { nodeEnv } from '@/utils/nodeEnv'
 
 type CoinMeta = { symbol: string; decimals: number; iconUrl: string | null }
 
@@ -43,7 +44,7 @@ const COIN_META_TTL_MS = 30 * 60_000
 /** Bound per-position event scans — unlimited Promise.allSettled stampedes GraphQL. */
 const CLOSED_POS_CONCURRENCY = Math.max(
 	2,
-	Math.min(16, Number(process.env.CETUS_CLOSED_POS_CONCURRENCY ?? 8) || 8),
+	Math.min(16, Number(nodeEnv.CETUS_CLOSED_POS_CONCURRENCY ?? 8) || 8),
 )
 
 /**

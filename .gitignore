@@ -32,3 +32,6 @@ SUI LP dashboard/
 # previous bot build kept aside during a rebuild
 sui-lp-autopilot/packages/*/dist.prev*
 sui-lp-autopilot/packages/*/tsconfig.tsbuildinfo.prev*
+
+# playwright-cli snapshots, screenshots and logs
+.playwright-cli/
