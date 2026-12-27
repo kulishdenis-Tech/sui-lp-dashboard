@@ -7,10 +7,12 @@ import { signWithTimeout } from '@/pages/autopilot/signWithTimeout'
 import {
 	assertClaimIsSafe,
 	buildLendingClaimTx,
+	buildVaultClaimTx,
 	isSuiCoin,
 	simulateClaim,
 	type ClaimProtocol,
 	type ClaimSimulation,
+	type CurrentVaultClaim,
 } from '@/services/lendingClaim'
 import { resolveCoinMetadata } from '@/services/coinMetadata'
 import { suiClient } from '@/services/suiClient'
@@ -44,7 +46,7 @@ async function toLines(sim: ClaimSimulation): Promise<Line[]> {
 }
 
 /**
- * Claim lending rewards: build → simulate → show what lands in the wallet → wallet signature.
+ * Claim lending or Earn vault rewards: build → simulate → show what lands in the wallet → wallet signature.
  * Nothing is signed or sent until the user taps the button and approves in the wallet.
  */
 export function ClaimSheet({
@@ -52,6 +54,7 @@ export function ClaimSheet({
 	onClose,
 	protocol,
 	owner,
+	vault,
 	onClaimed,
 }: {
 	open: boolean
@@ -59,6 +62,8 @@ export function ClaimSheet({
 	protocol: ClaimProtocol
 	/** Address whose rewards are shown. Signing requires the connected wallet to match. */
 	owner: string
+	/** Set for a Current Earn vault: only this deposit's rewards are claimed. */
+	vault?: CurrentVaultClaim & { name: string }
 	onClaimed?: () => void
 }) {
 	const account = useCurrentAccount()
@@ -70,6 +75,9 @@ export function ClaimSheet({
 	const [digest, setDigest] = useState<string | null>(null)
 	const txRef = useRef<Transaction | null>(null)
 	const gen = useRef(0)
+
+	const vaultObligation = vault?.obligationId
+	const vaultMarket = vault?.marketType
 
 	const isOwner =
 		!!account?.address && !!owner && normalizeSuiAddress(account.address) === normalizeSuiAddress(owner)
@@ -85,7 +93,10 @@ export function ClaimSheet({
 		txRef.current = null
 		void (async () => {
 			try {
-				const tx = await buildLendingClaimTx(protocol, owner)
+				const tx =
+					vaultObligation && vaultMarket
+						? await buildVaultClaimTx({ obligationId: vaultObligation, marketType: vaultMarket }, owner)
+						: await buildLendingClaimTx(protocol, owner)
 				const sim = await simulateClaim(tx, owner)
 				if (my !== gen.current) return
 				const problem = assertClaimIsSafe(sim)
@@ -103,7 +114,7 @@ export function ClaimSheet({
 		return () => {
 			gen.current++
 		}
-	}, [open, protocol, owner])
+	}, [open, protocol, owner, vaultObligation, vaultMarket])
 
 	async function sign() {
 		const tx = txRef.current
@@ -136,7 +147,7 @@ export function ClaimSheet({
 	const busy = phase === 'building' || phase === 'signing' || phase === 'sending'
 
 	return (
-		<Sheet open={open} onClose={busy ? () => {} : onClose} title={`Claim · ${protocol}`}>
+		<Sheet open={open} onClose={busy ? () => {} : onClose} title={`Claim · ${vault?.name ?? protocol}`}>
 			<div className="space-y-3 pb-2 text-sm">
 				{phase === 'building' ? <p className="text-slate-400">Building and simulating transaction…</p> : null}
 

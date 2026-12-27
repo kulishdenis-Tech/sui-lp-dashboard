@@ -19,7 +19,7 @@ export type SignBlock = {
 const TEXT: Record<Exclude<WalletOutcome, 'ready' | 'signed'>, string> = {
 	rejected: 'Wallet rejected the signature. Transaction not sent.',
 	cancelled: 'Signature cancelled. Transaction not sent.',
-	timeout: 'Wallet wait timed out. Transaction not sent.',
+	timeout: 'No answer from the wallet. Check it before trying again.',
 	disconnected: 'Wallet disconnected. Signature cleared.',
 	account_changed: 'Account changed. Previous signature is invalid.',
 	wrong_network: 'Mainnet required. Signing blocked.',

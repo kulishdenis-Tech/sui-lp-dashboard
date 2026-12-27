@@ -24,6 +24,7 @@ import { fromBase64, toBase64 } from '@mysten/sui/utils'
 import { getDashboardGrpcClient } from '@/services/suiData/createGrpcClient'
 import { installOkxLifecycleLog, okxLog } from '@/wallet/okxDebugLog'
 import { clearPending, resumePendingOkxTx, savePending, waitForDigestOnChain } from '@/wallet/okxPendingTx'
+import { beginOkxSignRequest } from '@/wallet/okxSignRequest'
 import { suiTxDigestFromBytesBase64 } from '@/pages/autopilot/suiTxDigest'
 
 /** Fired right before OKX's own modal opens, so the dapp-kit connect dialog can close and not cover it. */
@@ -34,6 +35,9 @@ const CHAIN = SUI_MAINNET_CHAIN
 // Black tile with a white block pattern (OKX-style mark); wallet icons must be data URIs.
 const ICON =
 	'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwMDAiLz48ZyBmaWxsPSIjZmZmIj48cmVjdCB4PSIxMCIgeT0iMTAiIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCIvPjxyZWN0IHg9IjQwIiB5PSIxMCIgd2lkdGg9IjE0IiBoZWlnaHQ9IjE0Ii8+PHJlY3QgeD0iMjUiIHk9IjI1IiB3aWR0aD0iMTQiIGhlaWdodD0iMTQiLz48cmVjdCB4PSIxMCIgeT0iNDAiIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCIvPjxyZWN0IHg9IjQwIiB5PSI0MCIgd2lkdGg9IjE0IiBoZWlnaHQ9IjE0Ii8+PC9nPjwvc3ZnPg=='
+
+/** Finding the request in the app can take a while; must end before `signWithTimeout` does. */
+const SIGN_WAIT_MS = 4.5 * 60_000
 
 type OkxUi = import('@okxconnect/ui').OKXUniversalConnectUI
 
@@ -49,7 +53,8 @@ function getUi(): Promise<OkxUi> {
 			},
 			// `deeplink` opens the OKX app directly; the default universal link bounces through a web page first.
 			openAppLinkType: 'deeplink' as never,
-			actionsConfiguration: { modals: ['before'], returnStrategy: 'none' },
+			// No SDK dialogs: OkxSignPanel says what to do when OKX opens on the exchange.
+			actionsConfiguration: { modals: [], returnStrategy: 'none' },
 			uiPreferences: { theme: THEME.DARK },
 			language: 'en_US',
 		})
@@ -182,6 +187,7 @@ class OkxConnectWallet implements Wallet {
 		// The wallet signs AND executes. Its reply can be lost if the tab is unloaded while the user
 		// is in the OKX app, so also watch the chain for the digest and take whichever finishes first.
 		let stop = false
+		const waiting = beginOkxSignRequest()
 		const reply = ui
 			.request(
 				{
@@ -192,12 +198,12 @@ class OkxConnectWallet implements Wallet {
 				chain,
 			)
 			.then((ret) => ({ kind: 'reply' as const, ret }))
-		const watch = waitForDigestOnChain(digest, { isCancelled: () => stop }).then((landed) => ({
+		const watch = waitForDigestOnChain(digest, { timeoutMs: SIGN_WAIT_MS, isCancelled: () => stop }).then((landed) => ({
 			kind: 'chain' as const,
 			landed,
 		}))
 		try {
-			let first = await Promise.race([reply, watch])
+			let first = await Promise.race([reply, watch, waiting.cancelled])
 			if (first.kind === 'reply') {
 				const err = (first.ret as RpcResult)?.error
 				okxLog(`sign: reply ${err ? 'error ' + (err.message ?? '') : 'ok'}`)
@@ -213,6 +219,7 @@ class OkxConnectWallet implements Wallet {
 			return { bytes: txBytes, signature: landed.signature }
 		} finally {
 			stop = true
+			waiting.end()
 			clearPending()
 		}
 	}
@@ -220,15 +227,23 @@ class OkxConnectWallet implements Wallet {
 	#signPersonalMessage: SuiSignPersonalMessageFeature['sui:signPersonalMessage']['signPersonalMessage'] =
 		async ({ message }) => {
 			const ui = await getUi()
-			const ret = await ui.request(
-				{
-					method: 'sui_signPersonalMessage',
-					params: { message: new TextDecoder().decode(message) },
-					injectParams: { message },
-				} as never,
-				CHAIN,
-			)
-			return { bytes: toBase64(message), signature: String(unwrap(ret)) }
+			const waiting = beginOkxSignRequest()
+			try {
+				const ret = await Promise.race([
+					ui.request(
+						{
+							method: 'sui_signPersonalMessage',
+							params: { message: new TextDecoder().decode(message) },
+							injectParams: { message },
+						} as never,
+						CHAIN,
+					),
+					waiting.cancelled,
+				])
+				return { bytes: toBase64(message), signature: String(unwrap(ret)) }
+			} finally {
+				waiting.end()
+			}
 		}
 }
 

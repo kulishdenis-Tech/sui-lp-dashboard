@@ -35,6 +35,7 @@ vi.mock('@okxconnect/ui', () => ({
 }))
 
 import { registerOkxConnectWallet } from './okxConnectWallet'
+import { getOkxSignRequest } from './okxSignRequest'
 
 describe('OKX Connect wallet standard adapter', () => {
 	beforeEach(() => {
@@ -148,5 +149,18 @@ describe('OKX Connect wallet standard adapter', () => {
 		request.mockResolvedValue({ error: { message: 'User rejected' } })
 		getTransaction.mockRejectedValue(new Error('not found'))
 		await expect(signFeature().signTransaction(input(built))).rejects.toThrow('User rejected')
+	})
+
+	it('shows the waiting panel while OKX has the request; Cancel ends the wait', async () => {
+		const built = await builtTx()
+		request.mockReturnValue(new Promise(() => {}))
+		getTransaction.mockRejectedValue(new Error('not found'))
+		expect(getOkxSignRequest()).toBeNull()
+		const p = signFeature().signTransaction(input(built))
+		const outcome = expect(p).rejects.toThrow('Signing cancelled')
+		await vi.waitFor(() => expect(getOkxSignRequest()).not.toBeNull())
+		getOkxSignRequest()!.cancel()
+		await outcome
+		expect(getOkxSignRequest()).toBeNull()
 	})
 })

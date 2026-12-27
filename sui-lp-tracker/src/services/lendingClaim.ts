@@ -1,5 +1,5 @@
 /**
- * Claim lending rewards (AlphaLend, Navi) to the wallet.
+ * Claim lending rewards (AlphaLend, Navi, Current) and Current Earn vault rewards to the wallet.
  *
  * Safety model: the transaction is built, then SIMULATED, and the caller shows the
  * resulting balance changes before the wallet is asked to sign. `assertClaimIsSafe`
@@ -14,12 +14,17 @@ import {
 	getCurrentClaimGroups,
 	getCurrentPositions,
 	readClaimableMining,
+	readObligationClaimGroup,
 	type ClaimTarget,
+	type CurrentClaimGroup,
 } from '@/services/currentService'
 import { suiClient } from '@/services/suiClient'
 import { getDashboardGrpcClient } from '@/services/suiData/createGrpcClient'
 
 export type ClaimProtocol = 'AlphaLend' | 'Navi' | 'Current'
+
+/** One Current Earn vault deposit. Its rewards are claimed apart from the lending ones. */
+export type CurrentVaultClaim = { obligationId: string; marketType: string }
 
 export interface ClaimBalanceChange {
 	coinType: string
@@ -50,6 +55,15 @@ export function isSuiCoin(t: string): boolean {
 
 export function supportsClaim(protocol: string): protocol is ClaimProtocol {
 	return protocol === 'AlphaLend' || protocol === 'Navi' || protocol === 'Current'
+}
+
+/** Claims the rewards of one Earn vault deposit and nothing else; the deposit itself is not touched. */
+export async function buildVaultClaimTx(vault: CurrentVaultClaim, rawAddress: string): Promise<Transaction> {
+	const address = normalizeSuiAddress(rawAddress)
+	const tx = new Transaction()
+	tx.setSender(address)
+	await addClaimCalls(tx, address, [await readObligationClaimGroup(address, vault)])
+	return tx
 }
 
 export async function buildLendingClaimTx(protocol: ClaimProtocol, rawAddress: string): Promise<Transaction> {
@@ -212,6 +226,10 @@ async function addCurrentClaims(tx: Transaction, address: string): Promise<void>
 		groups = getCurrentClaimGroups(address)
 	}
 	if (groups.length === 0) throw new Error('Current: no positions found (refresh data)')
+	await addClaimCalls(tx, address, groups)
+}
+
+async function addClaimCalls(tx: Transaction, address: string, groups: readonly CurrentClaimGroup[]): Promise<void> {
 	let calls = 0
 	for (const g of groups) {
 		// Fresh read right before building: claim only what is claimable now.
