@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { OpenPosition } from '@/types'
 import { AppCard } from '@/components/ui/AppCard'
 import { ProtocolIcon } from '@/components/ui/ProtocolIcon'
@@ -56,11 +57,14 @@ export function Metric({
 	tip,
 	value,
 	valueClassName = 'text-app-fg',
+	action,
 }: {
 	label: string
 	tip: string
 	value: string
 	valueClassName?: string
+	/** Button beside the value. */
+	action?: ReactNode
 }) {
 	return (
 		<div className="min-w-0">
@@ -68,7 +72,10 @@ export function Metric({
 				<span>{label}</span>
 				<TooltipIconButton tip={tip} aria-label={`About ${label}`} className="text-slate-600" leadingClassName="ml-0" />
 			</div>
-			<div className={`mt-1 font-mono text-xl tabular-nums leading-none ${valueClassName}`}>{value}</div>
+			<div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+				<div className={`font-mono text-xl tabular-nums leading-none ${valueClassName}`}>{value}</div>
+				{action}
+			</div>
 		</div>
 	)
 }

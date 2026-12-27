@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.19.0
+
+- Current Earn vault page: Claim button on "Claimable rewards", desktop and phone. As in Lending: the transaction is simulated first, the sheet shows what arrives in the wallet, and it claims only this deposit's rewards. The deposit is not touched.
+- Signing in the OKX app: when OKX opened on the exchange, nothing said where the request was. The page now shows a panel while it waits: how to switch OKX to Web3, a button that opens the Web3 part, and Cancel. It covers every signature (claim, manage, build).
+- Waiting for the wallet is 5 minutes instead of 2, and the message after it no longer says "not sent": a request confirmed later in OKX still goes through.
+
 ## 2.18.1
 
 - The installed app moves to a new version by itself on the first open. It used to start from the saved old version once more, now with the new server's data, so the new Current USDC Vault looked like a "USDC/USDC Cetus Vault". It never reloads with a dialog open, a field in focus or a transaction waiting for the wallet; an app left in the background for more than 15 minutes checks again on return.

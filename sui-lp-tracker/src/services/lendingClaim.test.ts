@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/services/lendingService', () => ({ getAlphaLendClient: vi.fn() }))
 vi.mock('@/services/suiData/createGrpcClient', () => ({ getDashboardGrpcClient: vi.fn() }))
+const getOwnedObjects = vi.hoisted(() => vi.fn())
+vi.mock('@/services/suiClient', () => ({ suiClient: { getOwnedObjects } }))
 
 import { assertClaimIsSafe, isSuiCoin, supportsClaim } from '@/services/lendingClaim'
 
@@ -76,5 +78,47 @@ describe('Current claim call', () => {
 		expect(call!.MoveCall.typeArguments[0]).toMatch(/^0xfe1d8929.*::market_type::MainMarket$/)
 		expect(call!.MoveCall.arguments).toHaveLength(6)
 		expect(transfer!.TransferObjects).toBeTruthy()
+	})
+})
+
+describe('Earn vault claim', () => {
+	it('claims only the rewards of that deposit, with its own owner cap', async () => {
+		const owner = '0x' + 'ab'.repeat(32)
+		const obligationId = '0x' + '5a'.repeat(32)
+		const cap = '0x' + 'cd'.repeat(32)
+		const market = '0x' + '78'.repeat(32)
+		const marketType = 'fe1d8929d13b00aaecd7642dec1c6d41cab82882a1b139efa46bf61dfd6380bf::market_type::Market02'
+		const current = await import('@/services/currentService')
+		const group = vi.spyOn(current, 'readObligationClaimGroup').mockResolvedValue({
+			obligationId,
+			marketType,
+			marketObjectId: market,
+			deposits: [USDC],
+			borrows: [],
+		})
+		vi.spyOn(current, 'readClaimableMining').mockResolvedValue({
+			status: 'complete',
+			rows: [],
+			readAtMs: 0,
+			targets: [{ rewardType: 0, reserveCoin: USDC, rewardCoin: USDC, rewardIndex: 0, raw: '4600000' }],
+		})
+		getOwnedObjects.mockResolvedValue({
+			data: [
+				{ data: { objectId: '0x' + '11'.repeat(32), type: 'x::obligation::ObligationOwnerCap', content: { fields: { obligation_id: '0x1' } } } },
+				{ data: { objectId: cap, type: 'x::obligation::ObligationOwnerCap', content: { fields: { obligation_id: obligationId } } } },
+			],
+			hasNextPage: false,
+		})
+		const { buildVaultClaimTx } = await import('@/services/lendingClaim')
+		const data = (await buildVaultClaimTx({ obligationId, marketType }, owner)).getData()
+		expect(group).toHaveBeenCalledWith(owner, { obligationId, marketType })
+		expect(data.commands).toHaveLength(2)
+		const call = (data.commands[0] as { MoveCall: { function: string; typeArguments: string[] } }).MoveCall
+		expect(call.function).toBe('claim_reward_as_coin')
+		expect(call.typeArguments[0]).toMatch(/::market_type::Market02$/)
+		const ids = JSON.stringify(data.inputs)
+		expect(ids).toContain(cap)
+		expect(ids).toContain(market)
+		vi.restoreAllMocks()
 	})
 })

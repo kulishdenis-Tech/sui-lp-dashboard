@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { OpenPosition } from '@/types'
 import { AppCard } from '@/components/ui/AppCard'
 import { ProtocolIcon } from '@/components/ui/ProtocolIcon'
@@ -8,6 +8,8 @@ import { Metric } from '@/components/positions/CurrentMultiplyDetailSection'
 import { formatDashboardTokenQty, formatUSD, formatUSDAdaptive, shortAddress } from '@/utils/formatting'
 import { SUISCAN_OBJECT } from '@/utils/constants'
 import { positionValueUsd } from '@/utils/positionDerivedMetrics'
+import { ClaimSheet } from '@/mobile/ui/ClaimSheet'
+import { useWalletAuth } from '@/hooks/useWalletAuth'
 
 const pct = (n: number | null | undefined, digits = 2) => (n == null || !Number.isFinite(n) ? '—' : `${n.toFixed(digits)}%`)
 const usd = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : formatUSD(n))
@@ -25,8 +27,11 @@ function Line({ k, v, strong }: { k: ReactNode; v: ReactNode; strong?: boolean }
 
 /** Page of one Current Earn deposit (desktop and phone). */
 export function CurrentEarnDetailSection({ position, onRefresh }: { position: OpenPosition; onRefresh?: () => void }) {
+	const { address: viewAddress } = useWalletAuth()
+	const [claimOpen, setClaimOpen] = useState(false)
 	const e = position.currentEarn
 	if (!e) return null
+	const canClaim = !!viewAddress && (e.claimableRewards ?? []).some((r) => (r.amount ?? 0) > 0)
 	const coins = (n: number | null) => (n == null ? '—' : `${formatDashboardTokenQty(e.symbol, n)} ${e.symbol}`)
 	const value = positionValueUsd(position)
 	const aprKnown = e.baseAprPct != null
@@ -95,7 +100,22 @@ export function CurrentEarnDetailSection({ position, onRefresh }: { position: Op
 					/>
 				</AppCard>
 				<AppCard className="p-4">
-					<Metric label="Claimable rewards" tip="Incentive rewards waiting on this deposit, at spot." value={usd(e.claimableRewardsUsd)} />
+					<Metric
+						label="Claimable rewards"
+						tip="Incentive rewards waiting on this deposit, at spot."
+						value={usd(e.claimableRewardsUsd)}
+						action={
+							canClaim ? (
+								<button
+									type="button"
+									className="-my-1.5 h-8 rounded-lg bg-sky-500 px-3 text-xs font-medium text-slate-950 hover:bg-sky-400"
+									onClick={() => setClaimOpen(true)}
+								>
+									Claim
+								</button>
+							) : null
+						}
+					/>
 				</AppCard>
 				<AppCard className="p-4">
 					<Metric label="Claimed rewards" tip="Rewards already paid to the wallet, each priced at its claim." value={usd(e.claimedRewardsUsd)} />
@@ -172,6 +192,17 @@ export function CurrentEarnDetailSection({ position, onRefresh }: { position: Op
 					)}
 				</AppCard>
 			</div>
+
+			{viewAddress ? (
+				<ClaimSheet
+					open={claimOpen}
+					onClose={() => setClaimOpen(false)}
+					protocol="Current"
+					owner={viewAddress}
+					vault={{ name: e.name, obligationId: e.obligationId, marketType: e.marketType }}
+					onClaimed={onRefresh}
+				/>
+			) : null}
 		</div>
 	)
 }

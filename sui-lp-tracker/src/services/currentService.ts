@@ -51,6 +51,9 @@ const MARKET_OBJECT_BY_TYPE: Record<string, string> = {
 		'0xafe28c816d322a56bdab27b90d4b5e882a0a34ee2d9f02c6a07402a2b69be900',
 	'fe1d8929d13b00aaecd7642dec1c6d41cab82882a1b139efa46bf61dfd6380bf::market_type::Market01':
 		'0x2d682541f1e983e48d5c628f013d11d4c8f96f410338532791d3ece882766220',
+	// Earn vault "Current USDC Vault"
+	'fe1d8929d13b00aaecd7642dec1c6d41cab82882a1b139efa46bf61dfd6380bf::market_type::Market02':
+		'0x788016dc7413a8414cc4d11f28d5f75e3d5c6c07de360af9f23f37d3c5e6ef8e',
 }
 
 /**
@@ -1320,6 +1323,23 @@ export type CurrentClaimGroup = {
 const claimGroupsByWallet = new Map<string, CurrentClaimGroup[]>()
 export function getCurrentClaimGroups(walletAddress: string): CurrentClaimGroup[] {
 	return claimGroupsByWallet.get(walletAddress.toLowerCase()) ?? []
+}
+
+/** Fresh claim data of one obligation (an Earn vault deposit), straight from the chain. */
+export async function readObligationClaimGroup(
+	walletAddress: string,
+	ob: { obligationId: string; marketType: string },
+): Promise<CurrentClaimGroup> {
+	const marketObjectId = resolveMarketObjectId(ob.marketType, []) ?? (await readLendingMarketId(ob.obligationId))
+	if (!marketObjectId) throw new Error(`Current market object missing for ${ob.marketType}`)
+	const overview = await inspectOverview(ob.marketType, marketObjectId, ob.obligationId, walletAddress)
+	return {
+		obligationId: ob.obligationId,
+		marketType: ob.marketType,
+		marketObjectId,
+		deposits: overview.deposits.map((d) => d.asset),
+		borrows: overview.borrows.map((b) => b.asset),
+	}
 }
 
 /** Every Current obligation of the wallet: lending markets and Earn vaults (Multiply has its own list). */

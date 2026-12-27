@@ -4,7 +4,7 @@
  */
 export async function signWithTimeout<T>(
 	sign: () => Promise<T>,
-	timeoutMs = 120_000,
+	timeoutMs = 5 * 60_000,
 ): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined
 	try {

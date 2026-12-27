@@ -4,6 +4,7 @@ import { MobileBottomNav } from '@/components/layout/MobileBottomNav'
 import { useWalletAuth } from '@/hooks/useWalletAuth'
 import { PortfolioDataLoader } from '@/components/PortfolioDataLoader'
 import { ToastHost } from '@/components/ui/ToastHost'
+import { OkxSignPanel } from '@/components/ui/OkxSignPanel'
 import { PriceSpikeWatcher } from '@/components/PriceSpikeWatcher'
 import { AppVisitLogger } from '@/components/AppVisitLogger'
 import { useRouteScroll } from '@/hooks/useRouteScroll'
@@ -89,6 +90,7 @@ export function MobileLayout() {
 			<PriceSpikeWatcher />
 			<AppVisitLogger />
 			<ToastHost />
+			<OkxSignPanel />
 			<Outlet />
 			{isConnected ? <MobileBottomNav /> : null}
 			<WalletSheet open={walletOpen} onClose={() => setWalletOpen(false)} />
