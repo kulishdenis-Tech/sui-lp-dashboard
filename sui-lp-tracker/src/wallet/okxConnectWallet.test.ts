@@ -8,8 +8,11 @@ const getTransaction = vi.fn()
 vi.mock('@/services/suiData/createGrpcClient', () => ({
 	getDashboardGrpcClient: () => ({ getTransaction }),
 }))
+const pushToast = vi.fn()
+vi.mock('@/services/toastBus', () => ({ pushToast }))
 const openModal = vi.fn()
 let connected = false
+let ended = false
 const session = {
 	namespaces: { sui: { accounts: ['sui:mainnet:0xabc'], extra: {} } },
 }
@@ -25,11 +28,12 @@ vi.mock('@okxconnect/ui', () => ({
 			},
 			connected: () => connected,
 			get session() {
-				return session
+				return ended ? undefined : session
 			},
 			disconnect: async () => {
 				connected = false
 			},
+			getUniversalProvider: () => ({}),
 		}),
 	},
 }))
@@ -149,6 +153,18 @@ describe('OKX Connect wallet standard adapter', () => {
 		request.mockResolvedValue({ error: { message: 'User rejected' } })
 		getTransaction.mockRejectedValue(new Error('not found'))
 		await expect(signFeature().signTransaction(input(built))).rejects.toThrow('User rejected')
+	})
+
+	it('asks to connect again when the SDK has ended the login', async () => {
+		const w = getWallets().get().find((x) => x.name === 'OKX App (mobile)')!
+		await (w.features['standard:connect'] as { connect: () => Promise<unknown> }).connect()
+		expect(w.accounts).toHaveLength(1)
+		ended = true
+		await expect(signFeature().signTransaction(input(await builtTx()))).rejects.toThrow('Connect the wallet again')
+		ended = false
+		expect(w.accounts).toHaveLength(0)
+		expect(pushToast).toHaveBeenCalledWith('OKX login has ended', 'Connect the wallet again')
+		expect(request).not.toHaveBeenCalled()
 	})
 
 	it('shows the waiting panel while OKX has the request; Cancel ends the wait', async () => {

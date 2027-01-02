@@ -5,7 +5,7 @@
  */
 import { createDAppKit } from '@mysten/dapp-kit-react'
 import { getDashboardGrpcClient } from '@/services/suiData/createGrpcClient'
-import { registerOkxConnectWallet } from '@/wallet/okxConnectWallet'
+import { hasOkxConnectToContinue, OKX_APP_WALLET_NAME, registerOkxConnectWallet } from '@/wallet/okxConnectWallet'
 
 // Mobile browsers have no injected wallet: expose OKX app deep-link connect as a standard wallet.
 registerOkxConnectWallet()
@@ -22,6 +22,18 @@ export const dAppKit = createDAppKit({
 		return getDashboardGrpcClient()
 	},
 })
+
+// The page was dropped while OKX had the login request: finish that login.
+if (hasOkxConnectToContinue()) {
+	let started = false
+	const stop = dAppKit.stores.$wallets.subscribe((wallets) => {
+		const wallet = wallets?.find((w) => w.name === OKX_APP_WALLET_NAME)
+		if (!wallet || started) return
+		started = true
+		queueMicrotask(() => stop())
+		dAppKit.connectWallet({ wallet }).catch(() => {})
+	})
+}
 
 declare module '@mysten/dapp-kit-react' {
 	interface Register {

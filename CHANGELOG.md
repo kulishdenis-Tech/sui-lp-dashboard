@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.19.1
+
+- Connecting through the OKX app on a phone: Android often drops the page while OKX is in front, and the key that reads OKX's answer was kept only in page memory. The login was approved in OKX, but the page came back not logged in. The request is now kept until it is answered (10 minutes at most), and the reloaded page finishes the same login.
+- "Retry" in the OKX dialog opens the same request again; it used to open the app without it.
+- OKX ends a login after a day without use. The page still looked connected and signing failed with an unclear error; now it says so and asks to connect again.
+- "OKX connection log" shows which app was opened and why a login ended.
+
 ## 2.19.0
 
 - Current Earn vault page: Claim button on "Claimable rewards", desktop and phone. As in Lending: the transaction is simulated first, the sheet shows what arrives in the wallet, and it claims only this deposit's rewards. The deposit is not touched.
