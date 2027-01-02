@@ -18,7 +18,7 @@ import { coingeckoFileStore } from '@/services/server/coingeckoCacheDisk'
 const MIN = 60_000
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
 const fail = (status: number) => ({ ok: false, status, json: async () => ({}) })
-const body = { sui: { usd: 1, usd_24h_change: 2 }, deepbook: { usd: 0.02, usd_24h_change: -1 } }
+const body = { sui: { usd: 1, usd_24h_change: 2 }, deep: { usd: 0.02, usd_24h_change: -1 } }
 
 describe('CoinGecko calls', () => {
 	beforeEach(() => {
@@ -35,13 +35,13 @@ describe('CoinGecko calls', () => {
 	})
 
 	it('asks once for all known coins, whatever sets the callers want', async () => {
-		const [a, b] = await Promise.all([coingeckoSimpleBatch(['sui']), coingeckoSimpleBatch(['deepbook', 'walrus-2'])])
+		const [a, b] = await Promise.all([coingeckoSimpleBatch(['sui']), coingeckoSimpleBatch(['deep', 'walrus-2'])])
 		expect(a).toEqual({ sui: body.sui })
-		expect(b).toEqual({ deepbook: body.deepbook }) // no answer for walrus-2: left out, not asked again
-		await coingeckoSimpleBatch(['walrus-2', 'suins-2'])
+		expect(b).toEqual({ deep: body.deep }) // no answer for walrus-2: left out, not asked again
+		await coingeckoSimpleBatch(['walrus-2', 'suins-token'])
 		expect(fetchMock).toHaveBeenCalledTimes(1)
 		const url = new URL(fetchMock.mock.calls[0]![0] as string)
-		expect(url.searchParams.get('ids')!.split(',')).toEqual(expect.arrayContaining(['sui', 'deepbook', 'walrus-2', 'suins-2']))
+		expect(url.searchParams.get('ids')!.split(',')).toEqual(expect.arrayContaining(['sui', 'deep', 'walrus-2', 'suins-token']))
 	})
 
 	it('a day of reads every 10 seconds stays under 100 calls', async () => {
