@@ -1,72 +1,48 @@
 import { COINGECKO_IDS_BY_SYMBOL } from '@/config/priceSources'
-import { coingeckoProxyFetch, isProdBuild } from '@/utils/apiProxy'
-import { extFetchUrl } from '@/utils/externalFetchUrl'
-
-type CgRow = { usd: number; usd_24h_change?: number }
-
-const CG_FREE_BASE = 'https://api.coingecko.com/api/v3'
-
-function buildSimplePriceUrl(base: string, ids: string[]): URL {
-	const u = new URL(`${base}/simple/price`)
-	u.searchParams.set('ids', ids.join(','))
-	u.searchParams.set('vs_currencies', 'usd')
-	u.searchParams.set('include_24hr_change', 'true')
-	return u
-}
-
-/** After a 429 the free tier stays blocked for a while: don't hammer it from every caller. */
-const CG_COOLDOWN_MS = 60_000
-let cgCooldownUntil = 0
-
-async function fetchCgUrl(url: URL, headers: Record<string, string>): Promise<Record<string, CgRow>> {
-	if (Date.now() < cgCooldownUntil) return {}
-	try {
-		const r = await fetch(extFetchUrl(url.toString()), { headers, signal: AbortSignal.timeout(8_000) })
-		if (r.ok) return (await r.json()) as Record<string, CgRow>
-		if (r.status === 429) cgCooldownUntil = Date.now() + CG_COOLDOWN_MS
-	} catch {
-		/* */
-	}
-	return {}
-}
+import { apiUrl } from '@/utils/deploymentOrigin'
 
 /**
- * `simple/price`: spot USD + 24h% з однієї відповіді.
- * Лише безкоштовний CoinGecko Demo API (без Pro).
- * Prod: `/api/coingecko` (server-side key). Dev: extFetchUrl + VITE_COINGECKO_API_KEY.
+ * CoinGecko is only a helper here: the 24h change of coins whose DEX sources give none, and the last
+ * fallback for a price. The free plan has 10,000 calls a month, and it ran out on the second day: every
+ * price read asked for its own set of coins, with a 30 s cache in each process.
+ *
+ * Now one request asks for all known coins, its answer serves for 15 minutes, and the server processes
+ * share it through a file (server/coingeckoCacheDisk.ts). That is at most ~3,000 calls a month in total.
+ * The browser never calls CoinGecko itself: it reads the server's copy from `/api/coingecko`.
  */
-async function coingeckoSimpleBatchRaw(ids: string[]): Promise<Record<string, CgRow>> {
-	if (ids.length === 0) return {}
-	const uniq = [...new Set(ids)]
-	const key: string | undefined =
-		(typeof import.meta.env.VITE_COINGECKO_API_KEY === 'string' &&
-		import.meta.env.VITE_COINGECKO_API_KEY.length > 0
-			? import.meta.env.VITE_COINGECKO_API_KEY
-			: undefined) ??
-		(typeof process !== 'undefined'
-			? process.env.COINGECKO_API_KEY ?? process.env.VITE_COINGECKO_API_KEY
-			: undefined)
+export type CgRow = {
+	usd: number
+	usd_24h_change?: number
+	/** The refresh failed and this is the previous answer: good enough for a 24h change, not for a price. */
+	stale?: boolean
+}
+export type CgSnapshot = {
+	rows: Record<string, CgRow>
+	/** When CoinGecko gave these rows (ms). */
+	at: number
+	/** No request before this time (ms): one is on its way, or the last one failed. */
+	retryAt: number
+}
+/** Where the server processes share the answer. */
+export type CgStore = { load: () => CgSnapshot | null; save: (s: CgSnapshot) => void }
 
-	if (Date.now() < cgCooldownUntil) return {}
-	if (isProdBuild() && typeof key === 'string' && key.length >= 3) {
-		const u = buildSimplePriceUrl(CG_FREE_BASE, uniq)
-		const path = `${u.pathname}${u.search}`
-		try {
-			const r = await coingeckoProxyFetch(path)
-			if (r.ok) return (await r.json()) as Record<string, CgRow>
-			if (r.status === 429) cgCooldownUntil = Date.now() + CG_COOLDOWN_MS
-		} catch {
-			/* fall through */
-		}
-	}
+export const CG_TTL_MS = 15 * 60_000
+export const CG_STALE_MAX_MS = 45 * 60_000
+const RETRY_FAILED_MS = 5 * 60_000
+const RETRY_LIMIT_MS = 15 * 60_000
+/** Other processes leave the refresh to the one that has started it. */
+const CLAIM_MS = 30_000
+const TIMEOUT_MS = 8_000
 
-	if (typeof key === 'string' && key.length >= 3) {
-		const u = buildSimplePriceUrl(CG_FREE_BASE, uniq)
-		const hit = await fetchCgUrl(u, { 'x-cg-demo-api-key': String(key) })
-		if (Object.keys(hit).length > 0) return hit
-	}
-	const u = buildSimplePriceUrl(CG_FREE_BASE, uniq)
-	return fetchCgUrl(u, {})
+const ALL_IDS = [...new Set(Object.values(COINGECKO_IDS_BY_SYMBOL))].sort()
+const EMPTY: CgSnapshot = { rows: {}, at: 0, retryAt: 0 }
+
+let store: CgStore | null = null
+let mem: CgSnapshot = EMPTY
+let inflight: Promise<void> | null = null
+
+export function setCoingeckoStore(s: CgStore | null): void {
+	store = s
 }
 
 /** Map e.g. "SUI" → "sui" for CG ids. */
@@ -74,55 +50,106 @@ export function coingeckoIdForSymbol(symbol: string): string | null {
 	return COINGECKO_IDS_BY_SYMBOL[symbol.toUpperCase()] ?? null
 }
 
+function serverKey(): string | null {
+	const key = process.env.COINGECKO_API_KEY ?? process.env.VITE_COINGECKO_API_KEY
+	return key && key.length >= 3 ? key : null
+}
 
-/**
- * Per-id cache + in-flight coalescing in front of CoinGecko (free tier 429s fast).
- * Many callers ask for overlapping id sets at the same moment; each id is fetched at most once per
- * TTL, concurrent identical batches share one request, and a failed/429 refresh falls back to the
- * last known row (up to STALE_MAX_MS) instead of returning nothing.
- */
-const CG_TTL_MS = 30_000
-const CG_STALE_MAX_MS = 10 * 60_000
-const cgRows = new Map<string, { row: CgRow; at: number }>()
-const cgInflight = new Map<string, Promise<Record<string, CgRow>>>()
+function usableRows(raw: unknown): Record<string, CgRow> {
+	const rows: Record<string, CgRow> = {}
+	if (!raw || typeof raw !== 'object') return rows
+	for (const [id, v] of Object.entries(raw as Record<string, CgRow | null>)) {
+		if (typeof v?.usd !== 'number') continue
+		rows[id] = { usd: v.usd, ...(typeof v.usd_24h_change === 'number' ? { usd_24h_change: v.usd_24h_change } : {}) }
+	}
+	return rows
+}
 
+type Answer = { rows: Record<string, CgRow>; at: number } | { limited: boolean }
+
+/** Server: straight to CoinGecko, with the key and, when that fails, once without it. */
+async function askCoingecko(): Promise<Answer> {
+	const url =
+		`https://api.coingecko.com/api/v3/simple/price?ids=${ALL_IDS.join(',')}` +
+		'&vs_currencies=usd&include_24hr_change=true'
+	const key = serverKey()
+	const ways: Record<string, string>[] = key ? [{ 'x-cg-demo-api-key': key }, {}] : [{}]
+	let limited = false
+	for (const headers of ways) {
+		try {
+			const r = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
+			limited ||= r.status === 429
+			if (!r.ok) continue
+			const rows = usableRows(await r.json())
+			if (Object.keys(rows).length > 0) return { rows, at: Date.now() }
+		} catch {
+			/* no answer: try the next way */
+		}
+	}
+	return { limited }
+}
+
+/** Browser: the copy the server keeps. */
+async function askServer(): Promise<Answer> {
+	try {
+		const r = await fetch(apiUrl('/api/coingecko'), { signal: AbortSignal.timeout(TIMEOUT_MS) })
+		if (r.ok) {
+			const s = (await r.json()) as Partial<CgSnapshot>
+			const rows = usableRows(s.rows)
+			if (Object.keys(rows).length > 0 && typeof s.at === 'number') return { rows, at: s.at }
+		}
+	} catch {
+		/* no server copy */
+	}
+	return { limited: false }
+}
+
+function keep(s: CgSnapshot): void {
+	mem = s
+	store?.save(s)
+}
+
+async function refresh(): Promise<void> {
+	const shared = store?.load()
+	if (shared && (shared.at > mem.at || shared.retryAt > mem.retryAt)) mem = shared
+	const now = Date.now()
+	if (now - mem.at < CG_TTL_MS || now < mem.retryAt) return
+	keep({ ...mem, retryAt: now + CLAIM_MS })
+	const a = await (typeof window === 'undefined' ? askCoingecko() : askServer())
+	if ('rows' in a) {
+		// The server's copy can already be old here (its own refresh failed): do not ask again at once.
+		keep({ rows: a.rows, at: a.at, retryAt: Date.now() - a.at < CG_TTL_MS ? 0 : Date.now() + RETRY_FAILED_MS })
+	} else keep({ ...mem, retryAt: Date.now() + (a.limited ? RETRY_LIMIT_MS : RETRY_FAILED_MS) })
+}
+
+/** The answer that is valid now, refreshed when it is time. */
+export async function coingeckoSnapshot(): Promise<CgSnapshot> {
+	const now = Date.now()
+	if (now - mem.at >= CG_TTL_MS && (now >= mem.retryAt || inflight)) {
+		inflight ??= refresh().finally(() => {
+			inflight = null
+		})
+		await inflight
+	}
+	return mem
+}
+
+/** USD price + 24h change for the asked ids; ids without an answer are left out. */
 export async function coingeckoSimpleBatch(ids: string[]): Promise<Record<string, CgRow>> {
 	if (ids.length === 0) return {}
-	const uniq = [...new Set(ids)]
-	const now = Date.now()
+	const { rows, at } = await coingeckoSnapshot()
+	const age = Date.now() - at
 	const out: Record<string, CgRow> = {}
-	const missing: string[] = []
-	for (const id of uniq) {
-		const hit = cgRows.get(id)
-		if (hit && now - hit.at < CG_TTL_MS) out[id] = hit.row
-		else missing.push(id)
-	}
-	if (missing.length === 0) return out
-
-	const key = [...missing].sort().join(',')
-	let p = cgInflight.get(key)
-	if (!p) {
-		p = coingeckoSimpleBatchRaw(missing)
-			.then((rows) => {
-				const at = Date.now()
-				for (const [id, row] of Object.entries(rows)) if (row) cgRows.set(id, { row, at })
-				return rows
-			})
-			.finally(() => cgInflight.delete(key))
-		cgInflight.set(key, p)
-	}
-	const fresh: Record<string, CgRow> = await p.catch(() => ({}) as Record<string, CgRow>)
-	Object.assign(out, fresh)
-	for (const id of missing) {
-		if (out[id]) continue
-		const stale = cgRows.get(id)
-		if (stale && Date.now() - stale.at < CG_STALE_MAX_MS) out[id] = stale.row
+	if (age >= CG_STALE_MAX_MS) return out
+	for (const id of ids) {
+		const row = rows[id]
+		if (row) out[id] = age < CG_TTL_MS ? row : { ...row, stale: true }
 	}
 	return out
 }
 
 export function _resetCoingeckoBatchCacheForTests(): void {
-	cgRows.clear()
-	cgCooldownUntil = 0
-	cgInflight.clear()
+	mem = EMPTY
+	inflight = null
+	store = null
 }

@@ -10,7 +10,6 @@ import { activityExportApiPlugin } from './vite-plugin-activity-export'
 import { advisorStateApiPlugin } from './vite-plugin-advisor-state'
 import { analyticsApiPlugin } from './vite-plugin-analytics-api'
 import { apiStubPlugin } from './vite-plugin-api-stub'
-import { coingeckoProxyApiPlugin } from './vite-plugin-coingecko-proxy'
 import { localSnapshotWriterPlugin } from './vite-plugin-local-snapshot-writer'
 import { lpCandlesApiPlugin } from './vite-plugin-lp-candles'
 import { okxProxyApiPlugin } from './vite-plugin-okx-proxy'
@@ -145,7 +144,6 @@ export default defineConfig({
 		lpCandlesApiPlugin(),
 		poolQuoteApiPlugin(),
 		okxProxyApiPlugin(),
-		coingeckoProxyApiPlugin(),
 		advisorStateApiPlugin(),
 		activityExportApiPlugin(),
 		analyticsApiPlugin(),

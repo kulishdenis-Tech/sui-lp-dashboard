@@ -15,7 +15,8 @@ describe('API route contract', () => {
 	it('points advisor and analytics at shared handler modules', () => {
 		expect(sharedHandlerModule('/api/advisor/state')).toBe('/api/advisor/state.ts')
 		expect(sharedHandlerModule('/api/snapshots')).toBe('/api/snapshots.ts')
-		expect(sharedHandlerModule('/api/coingecko')).toBeNull()
+		expect(sharedHandlerModule('/api/coingecko')).toBe('/api/coingecko.ts')
+		expect(sharedHandlerModule('/api/okx')).toBeNull()
 		expect(sharedHandlerModule('/api/ext')).toBeNull()
 		for (const route of [...routesFor('advisor-plugin'), ...routesFor('analytics-plugin')]) {
 			expect(route.module).toBeTruthy()

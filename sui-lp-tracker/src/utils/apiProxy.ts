@@ -1,10 +1,5 @@
 import { apiUrl, deploymentOrigin } from '@/utils/deploymentOrigin'
 
-/** True when running production static build (Vercel/Netlify). */
-export function isProdBuild(): boolean {
-	return Boolean(import.meta.env.PROD)
-}
-
 function okxCredsFromProcess(): { key: string; secret: string; pass: string } | null {
 	if (typeof process === 'undefined') return null
 	const key = process.env.OKX_API_KEY ?? process.env.VITE_OKX_API_KEY
@@ -12,13 +7,6 @@ function okxCredsFromProcess(): { key: string; secret: string; pass: string } | 
 	const pass = process.env.OKX_PASSPHRASE ?? process.env.VITE_OKX_PASSPHRASE
 	if (key && secret && pass) return { key, secret, pass }
 	return null
-}
-
-function coingeckoKeyFromProcess(): string | null {
-	if (typeof process === 'undefined') return null
-	const key = process.env.COINGECKO_API_KEY ?? process.env.VITE_COINGECKO_API_KEY
-	if (!key || key.length < 3) return null
-	return key
 }
 
 async function hmacSha256Base64(secret: string, message: string): Promise<string> {
@@ -74,26 +62,5 @@ export async function okxProxyFetch(
 		},
 		body: method === 'POST' ? bodyStr : undefined,
 		signal: AbortSignal.timeout(30_000),
-	})
-}
-
-/** Serverless CoinGecko free/demo proxy, or direct key when no deployment origin (GHA). */
-export async function coingeckoProxyFetch(pathWithQuery: string): Promise<Response> {
-	if (typeof window !== 'undefined' || deploymentOrigin()) {
-		return fetch(apiUrl('/api/coingecko'), {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ path: pathWithQuery }),
-			signal: AbortSignal.timeout(15_000),
-		})
-	}
-
-	const key = coingeckoKeyFromProcess()
-	const p = pathWithQuery.startsWith('/') ? pathWithQuery : `/${pathWithQuery}`
-	const headers: Record<string, string> = {}
-	if (key) headers['x-cg-demo-api-key'] = key
-	return fetch(`https://api.coingecko.com${p}`, {
-		headers,
-		signal: AbortSignal.timeout(15_000),
 	})
 }

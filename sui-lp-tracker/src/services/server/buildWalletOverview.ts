@@ -4,6 +4,7 @@ import {
 	type PortfolioSnapshotResult,
 } from '@/services/server/loadPortfolioSnapshot'
 import { mergePartialOverview } from '@/services/server/overviewCache'
+import { installCoingeckoCacheDisk } from '@/services/server/coingeckoCacheDisk'
 import { installPriceCacheDisk } from '@/services/server/priceCacheDisk'
 import {
 	OVERVIEW_VERSION,
@@ -26,6 +27,7 @@ import { claimableNow } from '@/utils/claimable'
 import { finiteUsd } from '@/utils/finiteUsd'
 
 installPriceCacheDisk()
+installCoingeckoCacheDisk()
 
 function riskLite(
 	rows: ReturnType<typeof buildOverviewRiskRows>,

@@ -1,7 +1,9 @@
 import { buildAdvisorState, type AdvisorState } from '@/services/server/advisorState'
+import { installCoingeckoCacheDisk } from '@/services/server/coingeckoCacheDisk'
 import { installPriceCacheDisk } from '@/services/server/priceCacheDisk'
 
 installPriceCacheDisk()
+installCoingeckoCacheDisk()
 
 /**
  * Stale-while-revalidate wrapper for /api/advisor/state.
