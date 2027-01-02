@@ -371,6 +371,7 @@ async function softUsdPriceCgFallback(symbol: 'SUI' | 'DEEP'): Promise<number | 
 	const id = coingeckoIdForSymbol(symbol)
 	if (!id) return null
 	const batch = await coingeckoSimpleBatch([id])
+	if (batch[id]?.stale) return null
 	const usd = batch[id]?.usd
 	return usd != null && Number.isFinite(usd) && usd > 0 ? usd : null
 }

@@ -15,10 +15,3 @@ export function okxCredsFromEnv(): { key: string; secret: string; pass: string }
 	if (key && secret && pass) return { key, secret, pass }
 	return null
 }
-
-/** Free Demo API key only (`x-cg-demo-api-key`). No CoinGecko Pro. */
-export function coingeckoKeyFromEnv(): string | null {
-	const key = process.env.COINGECKO_API_KEY ?? process.env.VITE_COINGECKO_API_KEY
-	if (!key || key.length < 3) return null
-	return key
-}

@@ -2,6 +2,7 @@
  * CLI entry for server portfolio snapshots (GitHub Actions / local).
  * Run via vite-node so Vite aliases + import.meta.env work (same as the app).
  */
+import { installCoingeckoCacheDisk } from '../src/services/server/coingeckoCacheDisk'
 import { loadPortfolioSnapshotDetailed } from '../src/services/server/loadPortfolioSnapshot'
 import {
 	ensureWatchedWallets,
@@ -13,6 +14,8 @@ import {
 const PRUNE_MS = 90 * 24 * 60 * 60 * 1000
 /** Skip wallet if a snapshot exists within this window (local writer + cron overlap). */
 const DEDUPE_MS = 90 * 60 * 1000
+
+installCoingeckoCacheDisk()
 
 async function main() {
 	if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {

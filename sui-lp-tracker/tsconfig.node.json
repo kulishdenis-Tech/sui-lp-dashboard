@@ -26,7 +26,6 @@
     "vite-plugin-advisor-state.ts",
     "vite-plugin-analytics-api.ts",
     "vite-plugin-api-stub.ts",
-    "vite-plugin-coingecko-proxy.ts",
     "vite-plugin-local-snapshot-writer.ts",
     "vite-plugin-lp-candles.ts",
     "vite-plugin-okx-proxy.ts",

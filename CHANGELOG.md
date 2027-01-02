@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.19.2
+
+- CoinGecko: about 6,500 calls a day used up the free plan (10,000 a month) in two days. Every price read asked CoinGecko, even when the DEX sources had already given everything, each for its own set of coins, with a 30-second cache in each process. It is now asked only for a missing 24h change or, last of all, a missing price; one request covers all known coins, serves for 15 minutes and is shared by all server processes: about 3,000 calls a month at most.
+- The browser no longer calls CoinGecko: it reads the server's copy from `/api/coingecko`. That address no longer forwards arbitrary requests with the key.
+- A coin that OKX does not price now gets its price from DexScreener before CoinGecko, as the order of sources always said. A CoinGecko answer whose refresh failed is used for the 24h change only, never as a price.
+
 ## 2.19.1
 
 - Connecting through the OKX app on a phone: Android often drops the page while OKX is in front, and the key that reads OKX's answer was kept only in page memory. The login was approved in OKX, but the page came back not logged in. The request is now kept until it is answered (10 minutes at most), and the reloaded page finishes the same login.

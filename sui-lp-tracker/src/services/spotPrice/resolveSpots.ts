@@ -74,8 +74,8 @@ function okxChange24h(change24h: number | null, symbol: string): number | null {
 
 /**
  * Spot priority: **OKX** (якщо VITE_OKX_*) → **DexScreener** → **Aftermath** → **GeckoTerminal** → **DexPaprika**
- * 24h%: з OKX, потім DexScreener → CoinGecko batch → GeckoTerminal per-token.
- * CoinGecko overlay: лише заповнює gaps (нема ціни від real-time джерел) + патчить 24h%; не перезаписує.
+ * 24h%: з OKX, потім DexScreener → CoinGecko → GeckoTerminal per-token.
+ * CoinGecko: лише для монет, яким жодне джерело не дало ціни чи 24h% (ліміт безкоштовного плану).
  *
  * OKX: `change24h === 0` на не-стейблі — 24h% не довіряємо (null), але spot USD лишаємо.
  */
@@ -132,18 +132,9 @@ export async function resolveSpots(
 	/* Early pass: fill 5m/1h for tokens that already have a price (OKX / mem seed). */
 	await fillShortWindowGaps(out, coinTypes)
 
-	let work = coinTypes.filter((ct) => out.get(ct)?.price == null)
-	if (work.length) {
-		/* Один batch CG замість N×DexScreener для відомих символів (SUI, NS, DEEP…). */
-		await applyCoingeckoSpotOverlay(out, work, symbolByType)
-		work = coinTypes.filter((ct) => out.get(ct)?.price == null)
-	}
-
+	const work = coinTypes.filter((ct) => out.get(ct)?.price == null)
 	if (work.length === 0) {
 		await fill24hGaps(out, symbolByType)
-		await applyCoingeckoSpotOverlay(out, coinTypes, symbolByType)
-		/* Late pass: CG-only prices never went through DexScreener short windows above. */
-		await fillShortWindowGaps(out, coinTypes)
 		syncSpotCacheFromOut(out)
 		return out
 	}
@@ -262,7 +253,7 @@ export async function resolveSpots(
 	}
 
 	await fill24hGaps(out, symbolByType)
-	await applyCoingeckoSpotOverlay(out, coinTypes, symbolByType)
+	await fillPricesFromCoingecko(out, coinTypes, symbolByType)
 	/* Late pass after Aftermath/Gecko/DexPaprika — they omit 5m/1h. */
 	await fillShortWindowGaps(out, coinTypes)
 	syncSpotCacheFromOut(out)
@@ -270,64 +261,35 @@ export async function resolveSpots(
 }
 
 /**
- * CoinGecko overlay — two roles:
- *  1. **Fallback price**: fills price ONLY when no real-time source (DexScreener / Aftermath /
- *     GeckoTerminal / DexPaprika) returned a price. CoinGecko aggregates many exchanges and can
- *     lag by minutes-to-hours; real-time DEX prices are more accurate for on-chain tokens.
- *  2. **24h change**: always updates the `change24h` field from CoinGecko if available, since
- *     DexScreener sometimes omits it and CoinGecko has broad coverage.
- *
- * OKX price-info is never overwritten (always real-time + authenticated).
+ * Last fallback: a price for known coins that no DEX source could price. CoinGecko lags by minutes, so it
+ * never replaces a DEX price, and an answer whose refresh failed is not used as a price at all.
  */
-async function applyCoingeckoSpotOverlay(
+async function fillPricesFromCoingecko(
 	out: Map<string, Row>,
 	coinTypes: string[],
 	symbolByType: (ct: string) => string,
 ): Promise<void> {
 	const idByCt = new Map<string, string>()
 	for (const ct of coinTypes) {
+		if (out.get(ct)?.price) continue
 		const id = coingeckoIdForSymbol(symbolByType(ct))
 		if (id) idByCt.set(ct, id)
 	}
 	if (idByCt.size === 0) return
-	const ids = [...new Set([...idByCt.values()])]
-	const cg = await coingeckoSimpleBatch(ids)
+	const cg = await coingeckoSimpleBatch([...new Set(idByCt.values())])
 	for (const [ct, id] of idByCt) {
-		const src = out.get(ct)?.priceSource
-		/* Never overwrite OKX — authenticated real-time source. */
-		if (src === 'okx') continue
-		const row = cg[id] as { usd?: number; usd_24h_change?: number } | undefined
-		if (!row || typeof row.usd !== 'number' || !Number.isFinite(row.usd) || row.usd <= 0) {
-			continue
-		}
-		const cgChange =
-			row.usd_24h_change != null && Number.isFinite(row.usd_24h_change)
-				? row.usd_24h_change
-				: null
-		const existing = out.get(ct)
-		if (!existing?.price) {
-			/* No price yet — use CoinGecko as fallback (5m/1h filled later by DexScreener). */
-			out.set(ct, { price: row.usd, change24h: cgChange, priceSource: 'coingecko' })
-			setCurrentSpot(ct, {
-				price: row.usd,
-				change24h: cgChange,
-				change5m: null,
-				change1h: null,
-				source: 'coingecko',
-			})
-		} else {
-			/* Price already set by a real-time source — only patch 24h change if missing. */
-			if (existing.change24h == null && cgChange != null) {
-				out.set(ct, { ...existing, change24h: cgChange })
-				setCurrentSpot(ct, {
-					price: existing.price,
-					change24h: cgChange,
-					change5m: existing.change5m ?? null,
-					change1h: existing.change1h ?? null,
-					source: existing.priceSource,
-				})
-			}
-		}
+		const row = cg[id]
+		if (!row || row.stale || !Number.isFinite(row.usd) || row.usd <= 0) continue
+		const change24h =
+			row.usd_24h_change != null && Number.isFinite(row.usd_24h_change) ? row.usd_24h_change : null
+		out.set(ct, { price: row.usd, change24h, priceSource: 'coingecko' })
+		setCurrentSpot(ct, {
+			price: row.usd,
+			change24h,
+			change5m: null,
+			change1h: null,
+			source: 'coingecko',
+		})
 	}
 }
 
@@ -436,7 +398,7 @@ async function fill24hGaps(out: Map<string, Row>, symbolByType: (ct: string) => 
 			const cur = out.get(ct)
 			if (!cur) continue
 			if (!needs24h(cur)) continue
-			const row = cg[id] as { usd: number; usd_24h_change?: number } | undefined
+			const row = cg[id]
 			if (row && typeof row.usd_24h_change === 'number' && Number.isFinite(row.usd_24h_change)) {
 				out.set(ct, { ...cur, change24h: row.usd_24h_change })
 			}

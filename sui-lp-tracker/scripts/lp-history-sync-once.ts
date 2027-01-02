@@ -13,6 +13,7 @@ installNodeIdbShim()
 
 import { ensureWatchedWallets } from '../api/_lib/supabaseSnapshots'
 import { syncLpHistoryForWallet, type SyncLpHistoryResult } from '../src/services/server/syncLpHistory'
+import { installCoingeckoCacheDisk } from '../src/services/server/coingeckoCacheDisk'
 import {
 	installSyncFetchAgent,
 	releaseNodeSyncHandles,
@@ -22,6 +23,7 @@ const DEFAULT_HARD_TIMEOUT_MS = 25 * 60 * 1000
 const EXIT_FLUSH_MS = 50
 
 installSyncFetchAgent()
+installCoingeckoCacheDisk()
 
 function hardTimeoutMs(): number {
 	const raw = process.env.SYNC_HARD_TIMEOUT_MS

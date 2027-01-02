@@ -12,7 +12,7 @@ export const PYTH_USD_FEEDS: Record<string, `0x${string}`> = {
 }
 
 /**
- * Optional CoinGecko `simple/price` `ids` for 24h batch (VITE_COINGECKO_API_KEY).
+ * CoinGecko `simple/price` ids: 24h change and the last price fallback (server key COINGECKO_API_KEY).
  * Extend as needed; unknown symbols still use GeckoTerminal h24.
  */
 export const COINGECKO_IDS_BY_SYMBOL: Record<string, string> = {
