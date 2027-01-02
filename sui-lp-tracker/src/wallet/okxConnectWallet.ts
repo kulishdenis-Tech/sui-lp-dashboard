@@ -24,13 +24,20 @@ import { fromBase64, toBase64 } from '@mysten/sui/utils'
 import { getDashboardGrpcClient } from '@/services/suiData/createGrpcClient'
 import { installOkxLifecycleLog, okxLog } from '@/wallet/okxDebugLog'
 import { clearPending, resumePendingOkxTx, savePending, waitForDigestOnChain } from '@/wallet/okxPendingTx'
+import {
+	continueOkxConnect,
+	openOkxConnect,
+	readPendingConnect,
+	watchOkxConnect,
+	type PendingOkxConnect,
+} from '@/wallet/okxPendingConnect'
 import { beginOkxSignRequest } from '@/wallet/okxSignRequest'
 import { suiTxDigestFromBytesBase64 } from '@/pages/autopilot/suiTxDigest'
 
 /** Fired right before OKX's own modal opens, so the dapp-kit connect dialog can close and not cover it. */
 export const OKX_CONNECT_OPENING_EVENT = 'okx-connect:opening'
 
-const WALLET_NAME = 'OKX App (mobile)'
+export const OKX_APP_WALLET_NAME = 'OKX App (mobile)'
 const CHAIN = SUI_MAINNET_CHAIN
 // Black tile with a white block pattern (OKX-style mark); wallet icons must be data URIs.
 const ICON =
@@ -46,7 +53,7 @@ let uiPromise: Promise<OkxUi> | null = null
 function getUi(): Promise<OkxUi> {
 	uiPromise ??= (async () => {
 		const { OKXUniversalConnectUI, THEME } = await import('@okxconnect/ui')
-		return OKXUniversalConnectUI.init({
+		const ui = await OKXUniversalConnectUI.init({
 			dappMetaData: {
 				name: 'SUI LP Dashboard',
 				icon: `${window.location.origin}/icon-192.png`,
@@ -58,6 +65,8 @@ function getUi(): Promise<OkxUi> {
 			uiPreferences: { theme: THEME.DARK },
 			language: 'en_US',
 		})
+		watchOkxConnect(ui)
+		return ui
 	})()
 	return uiPromise
 }
@@ -82,6 +91,15 @@ function accountFromSession(ui: OkxUi): ReadonlyWalletAccount | null {
 	})
 }
 
+/** A login request from before a reload; the next connect goes on with it instead of starting a new one. */
+let toContinue: PendingOkxConnect | null = null
+
+/** True when the page was dropped while OKX had a login request. The caller then connects this wallet. */
+export function hasOkxConnectToContinue(): boolean {
+	toContinue = readPendingConnect()
+	return toContinue != null
+}
+
 type RpcResult = { result?: unknown; error?: { message?: string } }
 
 function unwrap(ret: unknown): unknown {
@@ -93,7 +111,7 @@ function unwrap(ret: unknown): unknown {
 
 class OkxConnectWallet implements Wallet {
 	readonly version = '1.0.0' as const
-	readonly name = WALLET_NAME
+	readonly name = OKX_APP_WALLET_NAME
 	readonly icon = ICON
 	readonly chains = [CHAIN] as const
 	#accounts: ReadonlyWalletAccount[] = []
@@ -133,17 +151,39 @@ class OkxConnectWallet implements Wallet {
 	}
 
 	#connect: StandardConnectFeature['standard:connect']['connect'] = async (input) => {
+		const pending = input?.silent ? null : toContinue
+		if (pending) toContinue = null
 		const ui = await getUi()
 		let acc = ui.connected() ? accountFromSession(ui) : null
 		if (!acc && !input?.silent) {
-			okxLog('connect: opening OKX')
-			window.dispatchEvent(new CustomEvent(OKX_CONNECT_OPENING_EVENT))
-			await ui.openModal({ namespaces: { sui: { chains: [CHAIN] } } })
+			try {
+				if (pending) {
+					okxLog('connect: page was reloaded, waiting for the same request')
+					await continueOkxConnect(ui, CHAIN, pending)
+				} else {
+					okxLog('connect: opening OKX')
+					window.dispatchEvent(new CustomEvent(OKX_CONNECT_OPENING_EVENT))
+					await openOkxConnect(ui, CHAIN)
+				}
+			} catch (e) {
+				okxLog(`connect: ${e instanceof Error ? e.message || e.name : 'failed'}`)
+				throw e
+			}
 			acc = accountFromSession(ui)
 		}
 		if (acc || !input?.silent) okxLog(`connect: ${acc ? 'connected' : 'no account'}`)
 		this.#setAccount(acc)
 		return { accounts: this.#accounts }
+	}
+
+	/** The SDK ends a login that was not used for a day, without telling the page: it still looked connected. */
+	async #requireLogin(ui: OkxUi): Promise<void> {
+		if (ui.session) return
+		okxLog('sign: login has ended')
+		const { pushToast } = await import('@/services/toastBus')
+		pushToast('OKX login has ended', 'Connect the wallet again')
+		this.#setAccount(null)
+		throw new Error('OKX login has ended. Connect the wallet again.')
 	}
 
 	#disconnect = async () => {
@@ -163,6 +203,7 @@ class OkxConnectWallet implements Wallet {
 	}) => {
 		signal?.throwIfAborted()
 		const ui = await getUi()
+		await this.#requireLogin(ui)
 		okxLog('sign: start')
 		const json = await transaction.toJSON()
 		// A string that is not JSON is already-built base64 bytes: sign exactly those, never rebuild
@@ -227,6 +268,7 @@ class OkxConnectWallet implements Wallet {
 	#signPersonalMessage: SuiSignPersonalMessageFeature['sui:signPersonalMessage']['signPersonalMessage'] =
 		async ({ message }) => {
 			const ui = await getUi()
+			await this.#requireLogin(ui)
 			const waiting = beginOkxSignRequest()
 			try {
 				const ret = await Promise.race([

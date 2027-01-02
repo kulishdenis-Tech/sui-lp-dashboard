@@ -4,9 +4,9 @@
  * else. The page now asks the server which build is current and moves to it by itself.
  *
  * It reloads only when that cannot interrupt anything: right after the start, or on return after a long
- * absence, never with a dialog open, a field in focus or a transaction waiting for the wallet.
+ * absence, never with a dialog open, a field in focus or a request waiting in the wallet app.
  */
-import { OKX_PENDING_TX_KEY } from '@/wallet/okxPendingKey'
+import { OKX_PENDING_CONNECT_KEY, OKX_PENDING_TX_KEY } from '@/wallet/okxPendingKey'
 
 /** Same cache name as in public/sw.js. */
 const SHELL_CACHE = 'suilp-shell-v1'
@@ -45,7 +45,7 @@ function isBusy(): boolean {
 	const el = document.activeElement
 	if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true
 	try {
-		return localStorage.getItem(OKX_PENDING_TX_KEY) != null
+		return [OKX_PENDING_TX_KEY, OKX_PENDING_CONNECT_KEY].some((k) => localStorage.getItem(k) != null)
 	} catch {
 		return false
 	}
