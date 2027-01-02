@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.19.3
+
+- CoinGecko ids of DEEP, NS, NAVX, SCA, MMT and vSUI were wrong, so CoinGecko never had an answer for these coins as a fallback. Two ids it does not know (bSUI, OST) are removed.
+
 ## 2.19.2
 
 - CoinGecko: about 6,500 calls a day used up the free plan (10,000 a month) in two days. Every price read asked CoinGecko, even when the DEX sources had already given everything, each for its own set of coins, with a 30-second cache in each process. It is now asked only for a missing 24h change or, last of all, a missing price; one request covers all known coins, serves for 15 minutes and is shared by all server processes: about 3,000 calls a month at most.

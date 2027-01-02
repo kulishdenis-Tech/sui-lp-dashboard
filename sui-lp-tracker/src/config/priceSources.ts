@@ -13,6 +13,7 @@ export const PYTH_USD_FEEDS: Record<string, `0x${string}`> = {
 
 /**
  * CoinGecko `simple/price` ids: 24h change and the last price fallback (server key COINGECKO_API_KEY).
+ * An id CoinGecko does not know is silently missing from its answer: check `/api/coingecko` after a change.
  * Extend as needed; unknown symbols still use GeckoTerminal h24.
  */
 export const COINGECKO_IDS_BY_SYMBOL: Record<string, string> = {
@@ -24,17 +25,15 @@ export const COINGECKO_IDS_BY_SYMBOL: Record<string, string> = {
 	WBTC: 'wrapped-bitcoin',
 	WETH: 'weth',
 	CETUS: 'cetus-protocol',
-	SCA: 'scallop-protocol',
+	SCA: 'scallop-2',
 	BLUE: 'bluefin',
-	MMT: 'momentum-finance',
-	DEEP: 'deepbook',
-	BSUI: 'bucket-protocol',
-	OST: 'sui-ost',
+	MMT: 'momentum-3',
+	DEEP: 'deep',
 	/* Додаткові id для `simple/price` 24h (р/n символи з метаданих); інше — GeckoTerminal. */
 	STSUI: 'alphafi-staked-sui',
 	WAL: 'walrus-2',
-	NS: 'suins-2',
-	NAVX: 'navx',
+	NS: 'suins-token',
+	NAVX: 'navi',
 	E4C: 'e4c',
-	VSUI: 'volo',
+	VSUI: 'volo-staked-sui',
 }
